@@ -8,10 +8,16 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class AgeBand(str, Enum):
+    UNDER_25 = "<25"
+    AGE_25_35 = "25-35"
     UNDER_30 = "<30"
     AGE_30_45 = "30-45"
+    AGE_35_45 = "35-45"
+    AGE_45_55 = "45-55"
     AGE_45_60 = "45-60"
+    AGE_55_65 = "55-65"
     ABOVE_60 = "60+"
+    ABOVE_65 = "65+"
 
 
 class RiskCategory(str, Enum):
@@ -22,15 +28,22 @@ class RiskCategory(str, Enum):
 
 class InvestmentObjective(str, Enum):
     GROWTH = "growth"
+    AGGRESSIVE_GROWTH = "aggressive_growth"
+    BALANCED_GROWTH = "balanced_growth"
     INCOME = "income"
     PRESERVATION = "preservation"
     TAX_SAVING = "tax_saving"
+    WEALTH_CREATION = "wealth_creation"
+    RETIREMENT = "retirement"
+    CAPITAL_APPRECIATION = "capital_appreciation"
 
 
 class Segment(str, Enum):
     MASS = "mass"
     AFFLUENT = "affluent"
     HNI = "HNI"
+    HNI_LOWER = "hni"
+    SUPER_HNI = "super_hni"
 
 
 class KYCStatus(str, Enum):

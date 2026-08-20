@@ -11,13 +11,18 @@ from app.schemas.analysis import (
 )
 from app.services.analysis_service import AnalysisService
 
-router = APIRouter(prefix="/analysis-runs", tags=["Analysis"])
+router = APIRouter(tags=["Analysis"])
 
 
 @router.get(
-    "/compare",
+    "/analysis-runs/compare",
     response_model=AnalysisCompareResponse,
-    summary="Compare two analysis runs before vs after"
+    summary="Compare two analysis runs before vs after",
+)
+@router.get(
+    "/analysis/runs/compare",
+    response_model=AnalysisCompareResponse,
+    include_in_schema=False,
 )
 async def compare_runs(
     base_run_id: uuid.UUID = Query(..., description="ID of the earlier or base analysis run"),
@@ -38,9 +43,14 @@ async def compare_runs(
 
 
 @router.get(
-    "/{run_id}",
+    "/analysis-runs/{run_id}",
     response_model=AnalysisRunDetailResponse,
-    summary="Get analysis run details, status, and metrics"
+    summary="Get analysis run details, status, and metrics",
+)
+@router.get(
+    "/analysis/runs/{run_id}",
+    response_model=AnalysisRunDetailResponse,
+    include_in_schema=False,
 )
 async def get_analysis_run(
     run_id: uuid.UUID,

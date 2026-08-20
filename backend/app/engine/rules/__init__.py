@@ -12,6 +12,9 @@ from app.engine.rules.registry import (
 # Import implemented rules to trigger @register_rule decorator
 try:
     import app.engine.rules.sector_concentration
+    import app.engine.rules.idle_cash
+    import app.engine.rules.single_stock_concentration
+    import app.engine.rules.asset_allocation_mismatch
 except ImportError:
     pass
 

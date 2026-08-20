@@ -8,6 +8,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    Text,
     func,
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -102,6 +103,18 @@ class AnalysisRun(Base):
 
     health_score: Mapped[Decimal | None] = mapped_column(
         Numeric(6, 2),
+        nullable=True,
+    )
+
+    # Why the goal pass produced no probability, when it produced none.
+    # A blank number the advisor cannot explain is worse than a stated reason.
+    projection_status: Mapped[str | None] = mapped_column(
+        String(30),
+        nullable=True,
+    )
+
+    projection_note: Mapped[str | None] = mapped_column(
+        Text,
         nullable=True,
     )
 
