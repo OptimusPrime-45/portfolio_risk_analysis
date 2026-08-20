@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Dict, List
 
+from fastapi import HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,8 +17,17 @@ from app.engine.scoring.health_score import HealthScoreCalculator
 from app.engine.scoring.prioritiser import Prioritiser, ScoringParams, SeverityBandDef
 from app.models.analysis import AnalysisRun, PortfolioMetric
 from app.models.insight import Insight, InsightHolding
+from app.models.user import User
+from app.repositories.analysis_repo import AnalysisRepository
 from app.repositories.config_repo import ConfigRepository
 from app.repositories.portfolio_repo import PortfolioRepository
+from app.schemas.analysis import (
+    AnalysisCompareResponse,
+    AnalysisRunDetailResponse,
+    AnalysisRunResponse,
+    InsightSummaryItem,
+    PortfolioMetricResponse,
+)
 
 
 class AnalysisService:
@@ -274,3 +284,171 @@ class AnalysisService:
         # Commit the transaction
         await self.session.commit()
         return run_id
+
+    async def get_analysis_run(
+        self,
+        run_id: uuid.UUID,
+        current_user: User,
+    ) -> AnalysisRunDetailResponse:
+        """
+        Fetch details of an AnalysisRun including metrics, with ownership check.
+        """
+        analysis_repo = AnalysisRepository(self.session)
+        run = await analysis_repo.get_run_by_id(run_id)
+
+        if not run:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Analysis run {run_id} not found."
+            )
+
+        if not AnalysisRepository.user_has_access(run, current_user):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied: this analysis run belongs to another advisor's book."
+            )
+
+        metrics = []
+        if run.snapshot and run.snapshot.metrics:
+            metrics = [
+                PortfolioMetricResponse.model_validate(m)
+                for m in run.snapshot.metrics
+            ]
+
+        return AnalysisRunDetailResponse(
+            run=AnalysisRunResponse.model_validate(run),
+            metrics=metrics
+        )
+
+    async def compare_analysis_runs(
+        self,
+        base_run_id: uuid.UUID,
+        target_run_id: uuid.UUID,
+        current_user: User,
+    ) -> AnalysisCompareResponse:
+        """
+        Compares two analysis runs (Before vs After) for Demo Scenario 15.
+        Computes health delta, totals deltas, severity count breakdown,
+        and categorizes insights into resolved, new, and persisting.
+        """
+        analysis_repo = AnalysisRepository(self.session)
+        base_run = await analysis_repo.get_run_with_insights(base_run_id)
+        target_run = await analysis_repo.get_run_with_insights(target_run_id)
+
+        if not base_run:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Base analysis run {base_run_id} not found."
+            )
+
+        if not target_run:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Target analysis run {target_run_id} not found."
+            )
+
+        if not AnalysisRepository.user_has_access(base_run, current_user) or not AnalysisRepository.user_has_access(target_run, current_user):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied to one or both analysis runs."
+            )
+
+        # Health score delta
+        health_before = base_run.health_score
+        health_after = target_run.health_score
+        health_delta = None
+        if health_before is not None and health_after is not None:
+            health_delta = health_after - health_before
+
+        # Totals deltas
+        at_risk_delta = target_run.total_amount_at_risk - base_run.total_amount_at_risk
+        opp_delta = target_run.total_opportunity_amount - base_run.total_opportunity_amount
+
+        # Severity breakdown
+        counts_before: Dict[str, int] = {"critical": 0, "high": 0, "medium": 0, "low": 0}
+        counts_after: Dict[str, int] = {"critical": 0, "high": 0, "medium": 0, "low": 0}
+
+        for i in base_run.insights:
+            sev = (i.severity or "low").lower()
+            counts_before[sev] = counts_before.get(sev, 0) + 1
+
+        for i in target_run.insights:
+            sev = (i.severity or "low").lower()
+            counts_after[sev] = counts_after.get(sev, 0) + 1
+
+        # Insights diff by fingerprint
+        base_map = {i.insight_fingerprint: i for i in base_run.insights}
+        target_map = {i.insight_fingerprint: i for i in target_run.insights}
+
+        resolved_insights = [
+            InsightSummaryItem(
+                id=i.id,
+                insight_fingerprint=i.insight_fingerprint,
+                rule_code=i.title,
+                title=i.title,
+                dimension=i.dimension,
+                dimension_value=i.dimension_value,
+                severity=i.severity,
+                priority_score=i.priority_score,
+                affected_amount=i.affected_amount,
+                status="resolved",
+            )
+            for fp, i in base_map.items()
+            if fp not in target_map
+        ]
+
+        new_insights = [
+            InsightSummaryItem(
+                id=i.id,
+                insight_fingerprint=i.insight_fingerprint,
+                rule_code=i.title,
+                title=i.title,
+                dimension=i.dimension,
+                dimension_value=i.dimension_value,
+                severity=i.severity,
+                priority_score=i.priority_score,
+                affected_amount=i.affected_amount,
+                status=i.status,
+            )
+            for fp, i in target_map.items()
+            if fp not in base_map
+        ]
+
+        persisting_insights = [
+            InsightSummaryItem(
+                id=i.id,
+                insight_fingerprint=i.insight_fingerprint,
+                rule_code=i.title,
+                title=i.title,
+                dimension=i.dimension,
+                dimension_value=i.dimension_value,
+                severity=i.severity,
+                priority_score=i.priority_score,
+                affected_amount=i.affected_amount,
+                status=i.status,
+            )
+            for fp, i in target_map.items()
+            if fp in base_map
+        ]
+
+        return AnalysisCompareResponse(
+            base_run_id=base_run.id,
+            target_run_id=target_run.id,
+            health_score_before=health_before,
+            health_score_after=health_after,
+            health_score_delta=health_delta,
+            total_amount_at_risk_before=base_run.total_amount_at_risk,
+            total_amount_at_risk_after=target_run.total_amount_at_risk,
+            total_amount_at_risk_delta=at_risk_delta,
+            total_opportunity_amount_before=base_run.total_opportunity_amount,
+            total_opportunity_amount_after=target_run.total_opportunity_amount,
+            total_opportunity_amount_delta=opp_delta,
+            severity_counts_before=counts_before,
+            severity_counts_after=counts_after,
+            resolved_insights=resolved_insights,
+            new_insights=new_insights,
+            persisting_insights=persisting_insights,
+            config_fingerprint_before=base_run.config_fingerprint,
+            config_fingerprint_after=target_run.config_fingerprint,
+            config_fingerprint_changed=(base_run.config_fingerprint != target_run.config_fingerprint),
+        )

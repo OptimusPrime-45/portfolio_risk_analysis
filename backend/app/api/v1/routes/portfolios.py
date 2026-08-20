@@ -1,14 +1,20 @@
 import uuid
-from typing import Optional
+from typing import Annotated, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import get_current_user
-from app.db.session import get_db
+from app.core.dependencies import get_current_user, get_db, require_portfolio_access
+from app.models.portfolio import Portfolio
 from app.models.user import User
+from app.repositories.portfolio_repo import NoLatestSnapshotError, PortfolioNotFoundError
+from app.schemas.portfolio import (
+    HoldingResponse,
+    PortfolioSnapshotResponse,
+    PortfolioSummaryResponse,
+)
 from app.services.analysis_service import AnalysisService
-from app.repositories.portfolio_repo import PortfolioNotFoundError, NoLatestSnapshotError
+from app.services.portfolio_service import PortfolioService
 
 router = APIRouter(prefix="/portfolios", tags=["Portfolios"])
 
@@ -84,20 +90,6 @@ async def analyse_portfolio(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"An unexpected error occurred during analysis: {str(e)}"
         )
-from typing import Annotated, List
-from fastapi import APIRouter, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.core.dependencies import get_db, require_portfolio_access
-from app.models.portfolio import Portfolio
-from app.schemas.portfolio import (
-    HoldingResponse,
-    PortfolioSnapshotResponse,
-    PortfolioSummaryResponse,
-)
-from app.services.portfolio_service import PortfolioService
-
-router = APIRouter(prefix="/portfolios", tags=["Portfolios"])
 
 
 @router.get("/{id}/snapshots", response_model=List[PortfolioSnapshotResponse])

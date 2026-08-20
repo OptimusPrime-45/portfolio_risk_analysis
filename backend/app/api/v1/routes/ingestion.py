@@ -34,7 +34,7 @@ async def upload_cas_portfolio(
     Upload synthetic CAS (CSV or JSON) to ingest holdings, normalize taxonomy,
     and generate a new immutable PortfolioSnapshot.
     """
-    job = await IngestionService.process_cas_upload(
+    job, snapshot = await IngestionService.process_cas_upload(
         db=db,
         investor=investor,
         file=file,
@@ -43,7 +43,7 @@ async def upload_cas_portfolio(
 
     return IngestionUploadResponse(
         job_id=job.id,
-        snapshot_id=job.snapshot.id if job.snapshot else None,
+        snapshot_id=snapshot.id if snapshot else None,
         status=job.status,
         total_rows=job.total_rows,
         valid_rows=job.valid_rows,
