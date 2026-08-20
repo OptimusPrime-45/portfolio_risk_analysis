@@ -6,7 +6,7 @@ import uuid
 
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import UploadFile
 from openpyxl import load_workbook
@@ -33,7 +33,7 @@ class IngestionService:
         investor: Investor,
         file: UploadFile,
         current_user: User,
-    ) -> IngestionJob:
+    ) -> Tuple[IngestionJob, Optional[PortfolioSnapshot]]:
         """
         Process a CAS portfolio upload.
 
@@ -109,7 +109,7 @@ class IngestionService:
             await db.commit()
             await db.refresh(job)
 
-            return job
+            return job, None
 
         job.total_rows = len(rows)
 
@@ -126,7 +126,7 @@ class IngestionService:
             await db.commit()
             await db.refresh(job)
 
-            return job
+            return job, None
 
         # --------------------------------------------------------
         # 4. Validate rows
@@ -171,7 +171,7 @@ class IngestionService:
             await db.commit()
             await db.refresh(job)
 
-            return job
+            return job, None
 
         # --------------------------------------------------------
         # 5. Resolve instruments
@@ -387,7 +387,7 @@ class IngestionService:
 
         await db.refresh(job)
 
-        return job
+        return job, snapshot
 
     # ============================================================
     # FILE TYPE
@@ -446,9 +446,10 @@ class IngestionService:
 
         if file_type == "csv":
 
-            text = content.decode(
-                "utf-8-sig"
-            )
+            try:
+                text = content.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                text = content.decode("latin-1")
 
             text_stream = io.StringIO(text)
 
@@ -486,9 +487,21 @@ class IngestionService:
 
         if file_type == "json":
 
-            data = json.loads(
-                content.decode("utf-8")
-            )
+            try:
+                text = content.decode("utf-8")
+            except UnicodeDecodeError:
+                text = content.decode("latin-1")
+
+            data = json.loads(text)
+
+            if isinstance(data, dict):
+                data = (
+                    data.get("holdings")
+                    or data.get("records")
+                    or data.get("data")
+                    or data.get("rows")
+                    or [data]
+                )
 
             if not isinstance(data, list):
                 raise ValueError(
@@ -894,8 +907,8 @@ class IngestionService:
         if isinstance(value, Decimal):
             result = value
 
-        elif isinstance(value, float):
-            if not math.isfinite(value):
+        elif isinstance(value, (int, float)):
+            if isinstance(value, float) and not math.isfinite(value):
                 raise ValueError(
                     "Numeric value must be finite"
                 )
@@ -912,7 +925,14 @@ class IngestionService:
                     "Numeric value cannot be empty"
                 )
 
-            text = text.replace(",", "")
+            text = (
+                text.replace(",", "")
+                .replace("₹", "")
+                .replace("$", "")
+                .replace("%", "")
+                .replace("\u20b9", "")
+                .strip()
+            )
 
             result = Decimal(text)
 
