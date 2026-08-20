@@ -36,4 +36,6 @@ async def login(
 
     return {
         "user": user,
+        "access_token": token,
+        "token_type": "bearer",
     }
