@@ -14,8 +14,10 @@ from app.models.user import User
 from app.schemas.investor import (
     InvestorCreate,
     InvestorDetailResponse,
+    InvestorListItemResponse,
     InvestorResponse,
     InvestorUpdate,
+    KYCStatus,
     RiskCategory,
     Segment,
 )
@@ -24,23 +26,32 @@ from app.services.investor_service import InvestorService
 router = APIRouter(prefix="/investors", tags=["Investors"])
 
 
-@router.get("", response_model=List[InvestorResponse])
+@router.get("", response_model=List[InvestorListItemResponse])
 async def list_investors(
     current_user: Annotated[User, Depends(require_role(["advisor", "admin"]))],
     db: Annotated[AsyncSession, Depends(get_db)],
-    search: Optional[str] = Query(None),
-    segment: Optional[Segment] = Query(None),
-    risk_category: Optional[RiskCategory] = Query(None),
+    search: Optional[str] = Query(None, description="Search by client code, name, or email"),
+    advisor_id: Optional[uuid.UUID] = Query(None, description="Filter by assigned advisor ID (admin only)"),
+    segment: Optional[Segment] = Query(None, description="Filter by investor segment: mass, affluent, HNI"),
+    risk_category: Optional[RiskCategory] = Query(None, description="Filter by risk category: conservative, moderate, aggressive"),
+    kyc_status: Optional[KYCStatus] = Query(None, description="Filter by KYC status: pending, verified, rejected"),
+    limit: int = Query(50, ge=1, le=100, description="Page limit"),
+    skip: int = Query(0, ge=0, description="Page offset"),
 ):
     """
-    List investors scoped to current advisor's book (or firm-wide for admins).
+    List investors scoped to current advisor's book (or firm-wide for admins),
+    enriched with latest AUM, health score, open insights, and advisor details.
     """
     return await InvestorService.list_investors(
         db=db,
         current_user=current_user,
         search=search,
+        advisor_id=advisor_id,
         segment=segment,
         risk_category=risk_category,
+        kyc_status=kyc_status,
+        limit=limit,
+        skip=skip,
     )
 
 
