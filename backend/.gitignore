@@ -1,11 +1,68 @@
-*.env
-.venv/
+# Byte-compiled / optimized / DLL files
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+*.so
+
+# Environments
+.venv/
+venv/
+ENV/
+env/
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Environment variables & secrets
 .env
-*.ipynb
+.env.*
 *.env
-*.env.local.venv/
-storage/
+!.env.example
+
+# Testing & Coverage
 .pytest_cache/
-__pycache__
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+
+# Runtime storage & logs
+storage/
+uploads/
+reports/
+*.log
+*.sqlite
+*.sqlite3
+
+# Jupyter / Scratch
+.ipynb_checkpoints
+*.ipynb
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
