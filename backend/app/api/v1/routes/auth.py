@@ -76,12 +76,7 @@ async def login(
             detail="Invalid email or password",
         )
 
-    user, _ = result
-
-    access_token = create_access_token(
-        user_id=str(user.id),
-        role=user.role,
-    )
+    user, access_token = result
 
     refresh_token = create_refresh_token(
         user_id=str(user.id),
@@ -96,6 +91,8 @@ async def login(
 
     return {
         "user": user,
+        "access_token": access_token,
+        "token_type": "bearer",
     }
 
 
@@ -174,6 +171,6 @@ async def refresh(
 
     return {
         "user": user,
-        "access_token": token,
+        "access_token": new_access_token,
         "token_type": "bearer",
     }
