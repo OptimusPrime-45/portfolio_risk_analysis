@@ -1,0 +1,13 @@
+isin,scheme_code,symbol,name,instrument_type,asset_class,sub_category,sector,industry,amc_or_issuer,benchmark_name,folio_number,units,avg_cost_price,current_price,price_date,holding_since
+INF179K01XQ0,118955,,HDFC Flexi Cap Fund - Growth,mutual_fund,equity,flexi_cap,,,HDFC AMC,NIFTY 500 TRI,90887766,8000,100.0000,130.0000,2026-08-19,2021-05-12
+INF179K01WK8,118989,,HDFC Top 100 Fund - Growth,mutual_fund,equity,large_cap,,,HDFC AMC,NIFTY 100 TRI,90887766,1200,640.0000,750.0000,2026-08-19,2021-08-23
+INF179K01XQ2,118989,,HDFC Mid-Cap Opportunities Fund - Growth,mutual_fund,equity,mid_cap,,,HDFC AMC,NIFTY MIDCAP 150 TRI,90887766,1000,130.0000,160.0000,2026-08-19,2022-02-09
+INE002A01018,,RELIANCE,Reliance Industries Ltd,equity,equity,large_cap,Energy,Refineries,,NIFTY 50,,200,2600.0000,3100.0000,2026-08-19,2021-10-18
+INE090A01021,,ICICIBANK,ICICI Bank Ltd,equity,equity,large_cap,Financial Services,Private Sector Bank,,NIFTY 50,,300,1000.0000,1300.0000,2026-08-19,2022-01-25
+INE009A01021,,INFY,Infosys Ltd,equity,equity,large_cap,Information Technology,IT Services,,NIFTY 50,,200,1400.0000,1500.0000,2026-08-19,2022-03-16
+INE397D01024,,BHARTIARTL,Bharti Airtel Ltd,equity,equity,large_cap,Telecommunication,Telecom Services,,NIFTY 50,,100,1200.0000,1500.0000,2026-08-19,2023-01-31
+INE155A01022,,TATAMOTORS,Tata Motors Ltd,equity,equity,large_cap,Automobile,Passenger Vehicles,,NIFTY 50,,40,620.0000,500.0000,2026-08-19,2024-04-04
+INE528G01035,,YESBANK,Yes Bank Ltd,equity,equity,small_cap,Financial Services,Private Sector Bank,,NIFTY SMALLCAP 250,,1000,26.0000,20.0000,2026-08-19,2022-07-07
+INF109K016L0,120754,,ICICI Prudential Corporate Bond Fund - Growth,mutual_fund,debt,corporate_bond,,,ICICI Prudential AMC,CRISIL Corporate Bond Index,11224455,34000,24.0000,25.0000,2026-08-19,2021-12-13
+INF174K01LS2,112932,,Kotak Bond Short Term Fund - Growth,mutual_fund,debt,short_duration,,,Kotak Mahindra AMC,CRISIL Short Duration Index,66778899,5000,48.0000,50.0000,2026-08-19,2022-11-21
+,,,Savings Account Balance,cash,cash,cash,,,,,,300000,1.0000,1.0000,2026-08-19,

@@ -1,0 +1,12 @@
+isin,scheme_code,symbol,name,instrument_type,asset_class,sub_category,sector,industry,amc_or_issuer,benchmark_name,folio_number,units,avg_cost_price,current_price,price_date,holding_since
+INE040A01034,,HDFCBANK,HDFC Bank Ltd,equity,equity,large_cap,Financial Services,Private Sector Bank,,NIFTY 50,,100,1500.0000,1680.0000,2026-08-19,2023-04-11
+INE040A01034,,HDFCBANK,HDFC Bank Ltd,equity,equity,large_cap,Financial Services,Private Sector Bank,,NIFTY 50,,150,1500.0000,1680.0000,2026-08-19,2023-04-11
+INE009A01021,,INFY,Infosys Ltd,equity,equity,large_cap,Information Technology,IT Services,,NIFTY 50,,-50,1400.0000,1500.0000,2026-08-19,2022-11-08
+INE002A01018,,RELIANCE,Reliance Industries Ltd,equity,equity,large_cap,Energy,Refineries,,NIFTY 50,,0,2500.0000,2800.0000,2026-08-19,2022-12-01
+INE467B01029,,TCS,Tata Consultancy Services Ltd,equity,equity,large_cap,Information Technology,IT Services,,NIFTY 50,,30,3600.0000,not-a-number,2026-08-19,2024-01-22
+INE044A01036,,SUNPHARMA,Sun Pharmaceutical Industries Ltd,equity,equity,large_cap,Healthcare,Pharmaceuticals,,NIFTY 50,,40,1100.0000,1200.0000,19-08-2026,2024-03-05
+,,,Unknown Structured Product 2029,,,,,,,,,10,,50000.0000,2026-08-19,
+INE090A01021,,ICICIBANK,ICICI Bank Ltd,equity,equity,large_cap,Financial Services,Private Sector Bank,,NIFTY 50,,200,,1300.0000,2026-08-19,2023-06-02
+INF109K016L0,120754,,ICICI Prudential Corporate Bond Fund - Growth,mutual_fund,debt,corporate_bond,,,ICICI Prudential AMC,CRISIL Corporate Bond Index,11224455,8000,23.0000,25.0000,2026-06-30,2022-09-15
+INE123X01999,,NEWCO,Newly Listed Manufacturing Co Ltd,equity,unobtainium,,Industrials,Capital Goods,,,,500,90.0000,110.0000,2026-08-19,2026-01-05
+,,,Savings Account Balance,cash,cash,cash,,,,,,120000,1.0000,1.0000,2026-08-19,

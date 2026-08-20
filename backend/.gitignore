@@ -1,0 +1,11 @@
+*.env
+.venv/
+__pycache__/
+*.pyc
+.env
+*.ipynb
+*.env
+*.env.local.venv/
+storage/
+.pytest_cache/
+__pycache__
