@@ -124,8 +124,3 @@ class Investor(Base):
         back_populates="investor",
         cascade="all, delete-orphan",
     )
-
-    transactions = relationship(
-        "Transaction",
-        back_populates="portfolio",
-    )
