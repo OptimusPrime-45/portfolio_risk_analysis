@@ -1,0 +1,133 @@
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from enum import Enum
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+
+class AgeBand(str, Enum):
+    UNDER_30 = "<30"
+    AGE_30_45 = "30-45"
+    AGE_45_60 = "45-60"
+    ABOVE_60 = "60+"
+
+
+class RiskCategory(str, Enum):
+    CONSERVATIVE = "conservative"
+    MODERATE = "moderate"
+    AGGRESSIVE = "aggressive"
+
+
+class InvestmentObjective(str, Enum):
+    GROWTH = "growth"
+    INCOME = "income"
+    PRESERVATION = "preservation"
+    TAX_SAVING = "tax_saving"
+
+
+class Segment(str, Enum):
+    MASS = "mass"
+    AFFLUENT = "affluent"
+    HNI = "HNI"
+
+
+class KYCStatus(str, Enum):
+    PENDING = "pending"
+    VERIFIED = "verified"
+    REJECTED = "rejected"
+
+
+class InvestorBase(BaseModel):
+    client_code: str = Field(
+        ...,
+        min_length=2,
+        max_length=100,
+    )
+
+    full_name: str = Field(
+        ...,
+        min_length=2,
+        max_length=255,
+    )
+
+    email: Optional[EmailStr] = None
+
+    phone: Optional[str] = Field(
+        default=None,
+        max_length=30,
+    )
+
+    age_band: AgeBand
+
+    risk_category: RiskCategory
+
+    investment_objective: Optional[InvestmentObjective] = None
+
+    segment: Segment
+
+    model_portfolio_id: Optional[uuid.UUID] = None
+
+    investment_horizon_years: Optional[int] = Field(
+        default=None,
+        ge=0,
+    )
+
+    kyc_status: Optional[KYCStatus] = None
+
+
+class InvestorCreate(InvestorBase):
+    advisor_id: Optional[uuid.UUID] = None
+
+
+class InvestorUpdate(BaseModel):
+    full_name: Optional[str] = Field(
+        default=None,
+        min_length=2,
+        max_length=255,
+    )
+
+    email: Optional[EmailStr] = None
+
+    phone: Optional[str] = Field(
+        default=None,
+        max_length=30,
+    )
+
+    age_band: Optional[AgeBand] = None
+
+    risk_category: Optional[RiskCategory] = None
+
+    investment_objective: Optional[InvestmentObjective] = None
+
+    segment: Optional[Segment] = None
+
+    model_portfolio_id: Optional[uuid.UUID] = None
+
+    investment_horizon_years: Optional[int] = Field(
+        default=None,
+        ge=0,
+    )
+
+    kyc_status: Optional[KYCStatus] = None
+
+    is_active: Optional[bool] = None
+
+
+class InvestorResponse(InvestorBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    advisor_id: uuid.UUID
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class InvestorDetailResponse(InvestorResponse):
+    primary_portfolio_id: Optional[uuid.UUID] = None
+    total_aum: Decimal = Decimal("0.00")
+    health_score: Optional[Decimal] = None
+    open_insights_count: int = 0
+    last_analysed_at: Optional[datetime] = None
