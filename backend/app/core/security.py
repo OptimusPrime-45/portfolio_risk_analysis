@@ -11,7 +11,8 @@ pwd_context = CryptContext(
     deprecated="auto",
 )
 
-ALGORITHM = "HS256"
+
+ALGORITHM = settings.jwt_algorithm
 
 
 def hash_password(password: str) -> str:

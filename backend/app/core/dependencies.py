@@ -1,59 +1,162 @@
-from fastapi import Cookie, Depends, HTTPException, status
+import uuid
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from jose import JWTError, jwt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import decode_token
+from app.core.config import settings
 from app.db.session import get_db
+from app.models.investor import Investor
+from app.models.portfolio import Portfolio
 from app.models.user import User
 
 
+security = HTTPBearer()
+
+
 async def get_current_user(
-    access_token: str | None = Cookie(default=None),
-    db: AsyncSession = Depends(get_db),
+    credentials: Annotated[
+        HTTPAuthorizationCredentials,
+        Depends(security),
+    ],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
 
-    if not access_token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Not authenticated",
-        )
+    token = credentials.credentials
 
-    try:
-        payload = decode_token(access_token)
-
-        if payload.get("type") != "access":
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid access token",
-            )
-
-        user_id = payload.get("sub")
-
-        if not user_id:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid access token",
-            )
-
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired access token",
-        )
-
-    result = await db.execute(
-        select(User).where(
-            User.id == user_id,
-            User.is_active.is_(True),
-        )
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
     )
 
+    try:
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            algorithms=[settings.jwt_algorithm],
+        )
+
+        user_id_str = payload.get("sub")
+
+        if not user_id_str:
+            raise credentials_exception
+
+        user_id = uuid.UUID(user_id_str)
+
+    except (JWTError, ValueError):
+        raise credentials_exception
+
+    stmt = select(User).where(
+        User.id == user_id,
+        User.is_active.is_(True),
+    )
+
+    result = await db.execute(stmt)
     user = result.scalar_one_or_none()
 
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found",
-        )
+        raise credentials_exception
 
     return user
+
+
+def require_role(allowed_roles: list[str]):
+
+    async def role_checker(
+        current_user: Annotated[
+            User,
+            Depends(get_current_user),
+        ],
+    ) -> User:
+
+        if current_user.role not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Operation not permitted for this role",
+            )
+
+        return current_user
+
+    return role_checker
+
+
+async def require_investor_access(
+    id: uuid.UUID,
+    current_user: Annotated[
+        User,
+        Depends(get_current_user),
+    ],
+    db: Annotated[
+        AsyncSession,
+        Depends(get_db),
+    ],
+) -> Investor:
+    if current_user.role not in {"admin", "advisor"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Operation not permitted for this role",
+        )
+
+    stmt = select(Investor).where(
+        Investor.id == id,
+        Investor.is_active.is_(True),
+    )
+
+    result = await db.execute(stmt)
+    investor = result.scalar_one_or_none()
+
+    if investor is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Investor not found",
+        )
+
+    # Advisor can only access investors in their assigned book.
+    if (
+        current_user.role == "advisor"
+        and investor.advisor_id != current_user.id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: investor is not in your assigned book",
+        )
+
+    return investor
+
+
+async def require_portfolio_access(
+    id: uuid.UUID,
+    current_user: Annotated[
+        User,
+        Depends(get_current_user),
+    ],
+    db: Annotated[
+        AsyncSession,
+        Depends(get_db),
+    ],
+) -> Portfolio:
+
+    stmt = select(Portfolio).where(
+        Portfolio.id == id,
+    )
+
+    result = await db.execute(stmt)
+    portfolio = result.scalar_one_or_none()
+
+    if portfolio is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Portfolio not found",
+        )
+
+    await require_investor_access(
+        id=portfolio.investor_id,
+        current_user=current_user,
+        db=db,
+    )
+
+    return portfolio

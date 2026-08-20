@@ -174,14 +174,6 @@ async def refresh(
 
     return {
         "user": user,
+        "access_token": token,
+        "token_type": "bearer",
     }
-
-
-@router.get(
-    "/me",
-    response_model=UserResponse,
-)
-async def me(
-    current_user: User = Depends(get_current_user),
-):
-    return current_user
