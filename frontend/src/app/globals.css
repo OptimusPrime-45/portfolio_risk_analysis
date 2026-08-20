@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+/* Tabular figures everywhere money or probabilities appear: columns of rupee
+   amounts that don't line up are genuinely harder to scan. */
+.numeric {
+  font-variant-numeric: tabular-nums;
+}

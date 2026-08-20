@@ -102,6 +102,7 @@ def test_get_analysis_run_success():
         session = AsyncMock()
         mock_user_res = MagicMock()
         mock_user_res.scalar_one_or_none.return_value = mock_advisor
+        mock_user_res.scalars.return_value.first.return_value = None
         session.execute = AsyncMock(return_value=mock_user_res)
         yield session
 

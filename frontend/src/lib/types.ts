@@ -1,0 +1,540 @@
+/**
+ * Types mirroring the FastAPI response schemas.
+ *
+ * Hand-written rather than generated: there is no OpenAPI codegen step in this
+ * project, and inventing one under the deadline would cost more than it saves.
+ * The trade-off is that these can drift from the backend - each block names the
+ * Pydantic model it mirrors so drift is at least findable.
+ *
+ * Money and probabilities arrive as JSON strings, not numbers. FastAPI
+ * serialises Decimal as a string, and parsing it to a float on the way in would
+ * reintroduce exactly the precision drift the backend works to avoid. Format at
+ * the edge with the helpers in ./format.
+ */
+
+/** app/schemas/auth.py :: UserResponse */
+export interface User {
+  id: string;
+  email: string;
+  full_name: string;
+  role: "advisor" | "admin" | "investor";
+}
+
+/** app/schemas/auth.py :: LoginResponse */
+export interface LoginResponse {
+  user: User;
+  access_token: string;
+  token_type: string;
+}
+
+/** app/schemas/triage.py :: TriageActionResponse */
+export interface TriageAction {
+  rule_code: string;
+  dimension: string;
+  dimension_value: string;
+  amount: string;
+  delta_probability: string;
+  probability_after: string;
+  rationale: string | null;
+}
+
+/** app/schemas/triage.py :: TriageQueueItem */
+export interface TriageQueueItem {
+  investor_id: string;
+  client_code: string;
+  full_name: string;
+  risk_category: string;
+  portfolio_value: string;
+
+  triage_score: string | null;
+  probability: string | null;
+  goal_risk: string | null;
+  recoverable: string | null;
+  value_at_stake: string | null;
+
+  goal_type: string | null;
+  target_amount: string | null;
+  horizon_years: number | null;
+
+  assumption_set_id: string | null;
+  assumption_set_version: number | null;
+  analysis_run_id: string | null;
+  analysed_at: string | null;
+
+  best_action: TriageAction | null;
+  open_insight_count: number;
+
+  /**
+   * False when the client cannot be assessed. Rendered in a separate section -
+   * "we cannot assess this client" and "this client is fine" must never look
+   * the same on screen.
+   */
+  is_ranked: boolean;
+  unranked_reason: string | null;
+}
+
+/** app/schemas/triage.py :: TriageQueueResponse */
+export interface TriageQueue {
+  ranked: TriageQueueItem[];
+  unranked: TriageQueueItem[];
+  total: number;
+  ranked_count: number;
+  unranked_count: number;
+}
+
+/** app/schemas/insight.py :: ActionQueueItemResponse (the ORIGINAL severity ordering) */
+export interface ActionQueueItem {
+  insight_id: string;
+  investor_id: string;
+  client_code: string;
+  client_name: string;
+  risk_category: string;
+  title: string;
+  dimension: string;
+  dimension_value: string;
+  severity: string;
+  priority_score: string;
+  affected_amount: string;
+  explanation_text: string;
+  suggested_action: string;
+  status: string;
+  created_at: string;
+}
+
+/** app/schemas/insight.py :: InsightResponse */
+export interface Insight {
+  id: string;
+  analysis_run_id: string;
+  investor_id: string;
+  insight_fingerprint: string;
+  insight_type: "risk" | "opportunity";
+  title: string;
+  dimension: string;
+  dimension_value: string;
+  observed_value: string;
+  observed_unit: string;
+  observed_amount: string;
+  threshold_value: string;
+  threshold_operator: string;
+  /** Which config scope supplied the threshold - "risk_category:moderate". */
+  threshold_source_scope: string;
+  breach_magnitude: string;
+  affected_amount: string;
+  priority_score: string;
+  severity: "critical" | "high" | "medium" | "low";
+  explanation_text: string;
+  suggested_action: string;
+  status: string;
+  created_at: string;
+}
+
+/** app/schemas/analysis.py :: CandidatePricingResponse */
+export interface CandidatePricing {
+  id: string;
+  rule_code: string;
+  dimension: string;
+  dimension_value: string;
+  move_kind: string;
+  amount: string;
+  probability_before: string;
+  probability_after: string;
+  delta_probability: string;
+  volatility_before: string;
+  volatility_after: string;
+  concentration_before: string;
+  concentration_after: string;
+  /** Decided by RISK, never by delta_probability. Show the reason, don't hide the move. */
+  is_eligible: boolean;
+  ineligible_reason: string | null;
+  rationale: string | null;
+  rank: number;
+  insight_id: string | null;
+}
+
+/** app/schemas/analysis.py :: GoalProjectionResponse */
+export interface GoalProjection {
+  id: string;
+  goal_id: string;
+  investor_id: string;
+  assumption_set_id: string | null;
+  assumption_set_version: number | null;
+  probability: string;
+  median_wealth: string;
+  p5_wealth: string;
+  p95_wealth: string;
+  expected_terminal_wealth: string | null;
+  method: string;
+  seed: number;
+  n_paths: number | null;
+  horizon_years: number;
+  target_amount: string;
+  annual_contribution: string;
+  candidates: CandidatePricing[];
+}
+
+/** app/schemas/analysis.py :: AnalysisRunResponse */
+export interface AnalysisRun {
+  id: string;
+  portfolio_id: string;
+  snapshot_id: string;
+  trigger_type: string;
+  config_fingerprint: string;
+  status: string;
+  started_at: string | null;
+  completed_at: string | null;
+  insights_count: number;
+  total_amount_at_risk: string;
+  total_opportunity_amount: string;
+  health_score: string | null;
+  /** Why the run produced no probability, when it produced none. */
+  projection_status: string | null;
+  projection_note: string | null;
+}
+
+/** app/schemas/analysis.py :: AnalysisRunDetailResponse */
+export interface AnalysisRunDetail {
+  run: AnalysisRun;
+  metrics: PortfolioMetric[];
+  projection: GoalProjection | null;
+}
+
+export interface PortfolioMetric {
+  id: string;
+  dimension_type: string;
+  dimension_value: string;
+  current_value: string;
+  weight_pct: string;
+  holdings_count: number;
+}
+
+/** app/schemas/investor.py :: InvestorResponse */
+export interface Investor {
+  id: string;
+  client_code: string;
+  full_name: string;
+  email: string | null;
+  risk_category: string;
+  segment: string;
+  age_band: string;
+  model_portfolio_id?: string | null;
+  investment_objective?: string | null;
+  is_active?: boolean;
+}
+
+/** app/schemas/goal.py :: GoalResponse */
+export interface Goal {
+  id: string;
+  investor_id: string;
+  goal_type: string;
+  name: string | null;
+  target_amount: string;
+  target_date: string;
+  annual_contribution: string;
+  priority: number;
+  is_active: boolean;
+}
+
+/** app/schemas/assumption.py :: AssumptionEntryResponse */
+export interface AssumptionEntry {
+  id: string;
+  asset_class: string;
+  expected_return_pct: string;
+  volatility_pct: string;
+}
+
+/** app/schemas/assumption.py :: AssumptionSetResponse */
+export interface AssumptionSet {
+  id: string;
+  name: string;
+  description: string | null;
+  version: number;
+  concentration_k: string;
+  correlations_json: Record<string, string>;
+  is_active: boolean;
+  effective_from: string;
+  superseded_by_id: string | null;
+  created_by: string;
+  created_at: string;
+  entries: AssumptionEntry[];
+}
+
+/** app/schemas/assumption.py :: AssumptionSetCreate - the PUT payload. */
+export interface AssumptionSetCreate {
+  name: string;
+  description?: string | null;
+  concentration_k: string;
+  /** Keyed "equity|debt". MUST be round-tripped on save or the new version loses them. */
+  correlations: Record<string, string>;
+  entries: Array<{
+    asset_class: string;
+    expected_return_pct: string;
+    volatility_pct: string;
+  }>;
+}
+
+/**
+ * app/schemas/admin.py :: AuditLogResponse
+ */
+export interface AuditLogEntry {
+  id: string;
+  actor_user_id: string;
+  actor_email?: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  before_json: Record<string, unknown> | null;
+  after_json: Record<string, unknown> | null;
+  ip_address: string | null;
+  created_at: string;
+}
+
+/** app/schemas/triage.py :: BatchRunResponse */
+export interface BatchRun {
+  id: string;
+  scope: string;
+  investor_count: number;
+  completed_count: number;
+  failed_count: number;
+  status: string;
+  started_at: string | null;
+  completed_at: string | null;
+  summary_json: Record<string, unknown>;
+}
+
+// ---------------------------------------------------------------------------
+// Ingestion / CAS Upload
+// ---------------------------------------------------------------------------
+
+export interface IngestionError {
+  row: number;
+  field: string;
+  reason: string;
+  raw_value?: unknown;
+}
+
+export interface IngestionUploadResponse {
+  job_id: string;
+  snapshot_id: string | null;
+  status: string;
+  total_rows: number;
+  valid_rows: number;
+  error_rows: number;
+  errors: IngestionError[];
+}
+
+export interface IngestionJobResponse {
+  id: string;
+  portfolio_id: string;
+  file_name: string;
+  file_format: string;
+  status: string;
+  total_rows: number;
+  valid_rows: number;
+  error_rows: number;
+  error_report_json: {
+    errors?: IngestionError[];
+    [key: string]: unknown;
+  };
+  created_at: string;
+  completed_at: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Admin Rules Management
+// ---------------------------------------------------------------------------
+
+export interface AdminRuleDefinition {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  insight_type: "risk" | "opportunity";
+  dimension: string;
+  default_params_json: Record<string, unknown>;
+  param_schema_json: Record<string, unknown>;
+  explanation_template: string | null;
+  action_template: string | null;
+  default_priority_weight: number;
+  is_system: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminRuleCreate {
+  code: string;
+  name: string;
+  description?: string | null;
+  insight_type: "risk" | "opportunity";
+  dimension: string;
+  default_params_json: Record<string, unknown>;
+  param_schema_json?: Record<string, unknown>;
+  explanation_template: string;
+  action_template: string;
+  default_priority_weight?: number;
+}
+
+export interface AdminRuleConfig {
+  id: string;
+  rule_definition_id: string;
+  scope_type: "global" | "risk_category" | "investor" | "advisor";
+  scope_ref_key: string | null;
+  params_json: Record<string, unknown>;
+  priority_weight: number;
+  min_opportunity_amount: string;
+  is_enabled: boolean;
+  version: number;
+  effective_from: string;
+  superseded_by_id: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface AdminRuleConfigCreate {
+  scope_type: "global" | "risk_category" | "investor" | "advisor";
+  scope_ref_key?: string | null;
+  params_json: Record<string, unknown>;
+  priority_weight?: number;
+  min_opportunity_amount?: string;
+  is_enabled?: boolean;
+}
+
+export interface PreviewImpactRequest {
+  params_json: Record<string, unknown>;
+  scope_type?: string;
+  scope_ref_key?: string | null;
+}
+
+export interface PreviewImpactResponse {
+  rule_code: string;
+  total_portfolios_evaluated: number;
+  affected_portfolios_count: number;
+  new_insights_count: number;
+  resolved_insights_count: number;
+  changed_insights_count: number;
+  avg_health_score_delta: string;
+  sample_affected_investors: Array<{
+    investor_id: string;
+    full_name: string;
+    client_code: string;
+    current_health_score: string;
+    projected_health_score: string;
+    insights_delta: number;
+  }>;
+}
+
+// ---------------------------------------------------------------------------
+// Admin Model Portfolios
+// ---------------------------------------------------------------------------
+
+export interface ModelAllocation {
+  id: string;
+  asset_class: string;
+  min_pct: string;
+  target_pct: string;
+  max_pct: string;
+}
+
+export interface ModelPortfolio {
+  id: string;
+  name: string;
+  description: string | null;
+  risk_category: string;
+  version: number;
+  is_active: boolean;
+  allocations: ModelAllocation[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ModelPortfolioUpdate {
+  name?: string;
+  description?: string | null;
+  risk_category: string;
+  allocations: Array<{
+    asset_class: string;
+    min_pct: string | number;
+    target_pct: string | number;
+    max_pct: string | number;
+  }>;
+}
+
+// ---------------------------------------------------------------------------
+// Admin Scoring & Severity Bands
+// ---------------------------------------------------------------------------
+
+export interface SeverityBand {
+  id: string;
+  name: string;
+  min_score: string;
+  max_score: string;
+  health_deduction: string;
+  colour_token: string;
+  sort_order: number;
+}
+
+export interface ScoringSetting {
+  id: string;
+  scope_type: string;
+  weight_breach: string;
+  weight_amount: string;
+  weight_rule: string;
+  amount_normalisation_cap: string;
+  health_formula_version: string;
+  is_active: boolean;
+}
+
+export interface ScoringConfigResponse {
+  setting: ScoringSetting;
+  severity_bands: SeverityBand[];
+}
+
+export interface ScoringConfigUpdate {
+  weight_breach: string | number;
+  weight_amount: string | number;
+  weight_rule: string | number;
+  amount_normalisation_cap?: string | number;
+  severity_bands: Array<{
+    name: string;
+    min_score: string | number;
+    max_score: string | number;
+    health_deduction: string | number;
+    colour_token: string;
+    sort_order: number;
+  }>;
+}
+
+// ---------------------------------------------------------------------------
+// Admin User Management
+// ---------------------------------------------------------------------------
+
+export interface AdminUserListItem {
+  id: string;
+  email: string;
+  full_name: string;
+  role: string;
+  phone: string | null;
+  is_active: boolean;
+  employee_code: string | null;
+  branch: string | null;
+  segment_focus: string | null;
+  assigned_investors_count: number;
+  assigned_investors: Array<{
+    id: string;
+    client_code: string;
+    full_name: string;
+  }>;
+  created_at: string;
+}
+
+export interface AdminUserCreate {
+  email: string;
+  password: string;
+  full_name: string;
+  role?: string;
+  phone?: string | null;
+  employee_code?: string | null;
+  branch?: string | null;
+  segment_focus?: string | null;
+  assigned_investor_ids?: string[];
+}

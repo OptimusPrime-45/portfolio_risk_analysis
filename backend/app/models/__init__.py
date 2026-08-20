@@ -37,4 +37,13 @@ from app.models.bonus import (
     Simulation,
     Report,
 )
+from app.models.goal import Goal
+from app.models.projection import (
+    GoalProjection,
+    CandidatePricing,
+)
+from app.models.assumption import (
+    AssumptionSet,
+    AssumptionEntry,
+)
 from app.models.audit import AuditLog

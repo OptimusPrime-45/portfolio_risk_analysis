@@ -1,4 +1,3 @@
-import hashlib
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -11,13 +10,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import app.engine.rules  # Ensures rule classes are discovered and registered
 from app.engine.config_resolver import ConfigResolver
 from app.engine.contracts import InsightType
+from app.engine.fingerprint import compose_run_fingerprint, goal_fingerprint_payload
 from app.engine.metrics.aggregator import MetricsAggregator
 from app.engine.rules.registry import get_all_rules
+from app.engine.scenario import goal_pass as goal_pass_engine
+from app.engine.scenario.seeding import derive_seed
 from app.engine.scoring.health_score import HealthScoreCalculator
 from app.engine.scoring.prioritiser import Prioritiser, ScoringParams, SeverityBandDef
 from app.models.analysis import AnalysisRun, PortfolioMetric
 from app.models.insight import Insight, InsightHolding
+from app.models.projection import CandidatePricing, GoalProjection
 from app.models.user import User
+from app.services.assumption_service import AssumptionService
+from app.services.goal_service import GoalService
 from app.repositories.analysis_repo import AnalysisRepository
 from app.repositories.config_repo import ConfigRepository
 from app.repositories.portfolio_repo import PortfolioRepository
@@ -25,6 +30,7 @@ from app.schemas.analysis import (
     AnalysisCompareResponse,
     AnalysisRunDetailResponse,
     AnalysisRunResponse,
+    GoalProjectionResponse,
     InsightSummaryItem,
     PortfolioMetricResponse,
 )
@@ -93,9 +99,49 @@ class AnalysisService:
                 advisor_id=advisor_id
             )
 
+        # ---------------------------------------------------------
+        # STEP 3b: Goal & assumption inputs (Database I/O)
+        # ---------------------------------------------------------
+        # Loaded BEFORE the fingerprint because they are part of it: changing a
+        # return assumption must produce a new run that compare_analysis_runs can
+        # diff, not a silent reinterpretation of the old one.
+        goal_service = GoalService(self.session)
+        assumption_service = AssumptionService(self.session)
+
+        goal_orm = await goal_service.get_primary_goal(uuid.UUID(investor_ctx.investor_id))
+        assumption_orm = await assumption_service.get_active_assumption_set()
+
+        goal_ctx = (
+            GoalService.to_goal_context(goal_orm, portfolio_ctx.as_of_date)
+            if goal_orm is not None
+            else None
+        )
+        assumptions = (
+            AssumptionService.to_capital_market_assumptions(assumption_orm)
+            if assumption_orm is not None
+            else None
+        )
+
         # Generate a combined fingerprint for the entire run
-        combined_hash = "".join(sorted([c.config_fingerprint for c in resolved_configs.values()]))
-        run_fingerprint = hashlib.sha256(combined_hash.encode("utf-8")).hexdigest()
+        run_fingerprint = compose_run_fingerprint(
+            config_fingerprints=[c.config_fingerprint for c in resolved_configs.values()],
+            assumption_payload=(
+                AssumptionService.fingerprint_payload(assumption_orm)
+                if assumption_orm is not None
+                else None
+            ),
+            goal_payload=(
+                goal_fingerprint_payload(
+                    goal_id=goal_ctx.goal_id,
+                    target_amount=goal_ctx.target_amount,
+                    target_date=goal_ctx.target_date,
+                    annual_contribution=goal_ctx.annual_contribution,
+                    horizon_years=goal_ctx.horizon_years,
+                )
+                if goal_ctx is not None
+                else None
+            ),
+        )
 
         # ---------------------------------------------------------
         # STEP 4: Rule Execution (Pure Engine)
@@ -132,6 +178,39 @@ class AnalysisService:
         health_score, health_breakdown = HealthScoreCalculator.calculate(
             scored_findings=scored_findings,
             bands=severity_bands
+        )
+
+        # ---------------------------------------------------------
+        # STEP 5b: Goal pass (Pure Engine) - a second pass over the findings
+        # ---------------------------------------------------------
+        # Nothing above this line changed. The goal layer is additive: if it
+        # cannot run, the analysis still produces its insights and the run
+        # records WHY there is no probability.
+        alloc_config = resolved_configs.get("ASSET_ALLOCATION_MISMATCH")
+        sector_config = resolved_configs.get("SECTOR_CONCENTRATION")
+        single_config = resolved_configs.get("SINGLE_STOCK_CONCENTRATION")
+
+        max_sector_pct = Decimal(str(
+            (sector_config.params.get("max_sector_pct") if sector_config else None) or 100
+        ))
+        max_single_pct = Decimal(str(
+            (single_config.params.get("max_single_instrument_pct") if single_config else None) or 100
+        ))
+        model_allocation = alloc_config.params.get("model_allocation") if alloc_config else None
+        drift_tolerance = alloc_config.params.get("drift_tolerance_pp") if alloc_config else None
+
+        goal_result = goal_pass_engine.run_goal_pass(
+            portfolio=portfolio_ctx,
+            goal=goal_ctx,
+            assumptions=assumptions,
+            # Priced from SCORED findings, so a suppressed sub-threshold breach
+            # never becomes a recommended action.
+            findings=[sf.finding for sf in scored_findings],
+            seed=derive_seed(portfolio_ctx.snapshot_id, run_fingerprint),
+            max_sector_pct=max_sector_pct,
+            max_single_pct=max_single_pct,
+            model_allocation=model_allocation,
+            drift_tolerance_pp=Decimal(str(drift_tolerance)) if drift_tolerance is not None else None,
         )
 
         # ---------------------------------------------------------
@@ -177,7 +256,9 @@ class AnalysisService:
             insights_count=len(scored_findings),
             total_amount_at_risk=at_risk_holdings_value,
             total_opportunity_amount=total_opp_amount,
-            health_score=health_score
+            health_score=health_score,
+            projection_status=goal_result.status,
+            projection_note=goal_result.note,
         )
         self.session.add(analysis_run)
 
@@ -211,6 +292,8 @@ class AnalysisService:
 
         # 7c. Persist Insights & InsightHoldings
         rule_def_map = {r.code: r.id for r in rule_defs}
+        # Lets each priced candidate point back at the insight that produced it.
+        insight_id_by_fingerprint: Dict[str, uuid.UUID] = {}
 
         for sf in scored_findings:
             f = sf.finding
@@ -270,6 +353,7 @@ class AnalysisService:
                 status="open"
             )
             self.session.add(insight)
+            insight_id_by_fingerprint[insight_fingerprint] = insight.id
 
             # Persist contributing holdings links
             for ch in f.contributing_holdings:
@@ -280,6 +364,63 @@ class AnalysisService:
                     contribution_weight_pct=ch.weight_pct
                 )
                 self.session.add(insight_holding)
+
+        # 7d. Persist the goal projection and its priced candidate moves.
+        # Absent when goal_result.status != success - an investor with no goal is
+        # a normal state, and the reason is recorded on the run itself.
+        if goal_result.succeeded and goal_result.projection is not None:
+            projection = goal_result.projection
+            projection_row = GoalProjection(
+                id=uuid.uuid4(),
+                analysis_run_id=run_id,
+                goal_id=uuid.UUID(goal_ctx.goal_id),
+                investor_id=uuid.UUID(investor_ctx.investor_id),
+                assumption_set_id=assumption_orm.id if assumption_orm else None,
+                assumption_set_version=assumption_orm.version if assumption_orm else None,
+                probability=projection.probability,
+                median_wealth=projection.median,
+                p5_wealth=projection.p5,
+                p95_wealth=projection.p95,
+                expected_terminal_wealth=projection.expected_terminal_wealth,
+                method=projection.method,
+                seed=projection.seed,
+                n_paths=projection.n_paths,
+                horizon_years=goal_ctx.horizon_years,
+                target_amount=goal_ctx.target_amount,
+                annual_contribution=goal_ctx.annual_contribution,
+            )
+            self.session.add(projection_row)
+
+            for rank, priced in enumerate(goal_result.priced_candidates, start=1):
+                move = priced.move
+                fingerprint = (
+                    f"{move.source_rule_code}:{move.dimension.value}:{move.dimension_value}"
+                )
+                self.session.add(
+                    CandidatePricing(
+                        id=uuid.uuid4(),
+                        analysis_run_id=run_id,
+                        goal_projection_id=projection_row.id,
+                        insight_id=insight_id_by_fingerprint.get(fingerprint),
+                        rule_code=move.source_rule_code,
+                        dimension=move.dimension.value,
+                        dimension_value=move.dimension_value,
+                        move_kind=move.kind,
+                        amount=move.amount,
+                        probability_before=priced.probability_before,
+                        probability_after=priced.probability_after,
+                        delta_probability=priced.delta_probability,
+                        volatility_before=priced.volatility_before,
+                        volatility_after=priced.volatility_after,
+                        concentration_before=priced.concentration_before,
+                        concentration_after=priced.concentration_after,
+                        is_eligible=priced.eligible,
+                        ineligible_reason=priced.ineligible_reason,
+                        rationale=move.rationale,
+                        move_json=goal_pass_engine.move_to_dict(move),
+                        rank=rank,
+                    )
+                )
 
         # Commit the transaction
         await self.session.commit()
@@ -315,9 +456,24 @@ class AnalysisService:
                 for m in run.snapshot.metrics
             ]
 
+        # The projection is fetched separately rather than eagerly joined: most
+        # runs have exactly one, and this keeps the existing run query untouched.
+        projection_row = (
+            await self.session.execute(
+                select(GoalProjection).where(GoalProjection.analysis_run_id == run_id)
+            )
+        ).scalars().first()
+
+        projection = (
+            GoalProjectionResponse.model_validate(projection_row)
+            if projection_row is not None
+            else None
+        )
+
         return AnalysisRunDetailResponse(
             run=AnalysisRunResponse.model_validate(run),
-            metrics=metrics
+            metrics=metrics,
+            projection=projection,
         )
 
     async def compare_analysis_runs(

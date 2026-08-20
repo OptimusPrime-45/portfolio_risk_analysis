@@ -17,3 +17,4 @@ asyncpg
 email-validator
 openpyxl
 python-multipart
+numpy

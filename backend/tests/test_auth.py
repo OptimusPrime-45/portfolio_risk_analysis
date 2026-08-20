@@ -1,6 +1,6 @@
 import pytest
 import uuid
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -73,3 +73,36 @@ def test_login_endpoint_returns_access_token():
             assert data["user"]["email"] == "advisor@example.com"
     finally:
         app.dependency_overrides.clear()
+
+
+def test_me_endpoint_authenticated():
+    mock_user = User(
+        id=uuid.uuid4(),
+        email="advisor@example.com",
+        full_name="Advisor Test",
+        role="advisor",
+        is_active=True,
+    )
+    token = create_access_token(user_id=str(mock_user.id), role="advisor")
+
+    async def mock_get_db():
+        session = AsyncMock()
+        mock_result = MagicMock()
+        mock_result.scalar_one_or_none.return_value = mock_user
+        session.execute = AsyncMock(return_value=mock_result)
+        yield session
+
+    app.dependency_overrides[get_db] = mock_get_db
+    try:
+        response = client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["email"] == "advisor@example.com"
+        assert data["role"] == "advisor"
+        assert data["full_name"] == "Advisor Test"
+    finally:
+        app.dependency_overrides.clear()
+

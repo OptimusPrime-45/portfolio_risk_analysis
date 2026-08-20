@@ -96,6 +96,11 @@ def require_role(allowed_roles: list[str]):
     return role_checker
 
 
+require_admin = require_role(["admin"])
+require_advisor = require_role(["advisor"])
+require_any_role = require_role(["admin", "advisor"])
+
+
 async def require_investor_access(
     id: uuid.UUID,
     current_user: Annotated[
