@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from jose import jwt
+from jose import JWTError, jwt
 from passlib.context import CryptContext
 
 from app.core.config import settings
@@ -10,7 +10,6 @@ pwd_context = CryptContext(
     schemes=["argon2"],
     deprecated="auto",
 )
-
 
 ALGORITHM = "HS256"
 
@@ -33,14 +32,42 @@ def create_access_token(
     user_id: str,
     role: str,
 ) -> str:
-    expires_at = datetime.now(timezone.utc) + timedelta(
-        minutes=settings.jwt_access_token_expire_minutes
+    expires_at = (
+        datetime.now(timezone.utc)
+        + timedelta(
+            minutes=settings.jwt_access_token_expire_minutes
+        )
     )
 
     payload = {
         "sub": user_id,
         "role": role,
         "type": "access",
+        "exp": expires_at,
+    }
+
+    return jwt.encode(
+        payload,
+        settings.jwt_secret_key,
+        algorithm=ALGORITHM,
+    )
+
+
+def create_refresh_token(
+    user_id: str,
+    role: str,
+) -> str:
+    expires_at = (
+        datetime.now(timezone.utc)
+        + timedelta(
+            days=settings.jwt_refresh_token_expire_days
+        )
+    )
+
+    payload = {
+        "sub": user_id,
+        "role": role,
+        "type": "refresh",
         "exp": expires_at,
     }
 
