@@ -1,9 +1,0 @@
-isin,scheme_code,symbol,name,instrument_type,asset_class,sub_category,sector,industry,amc_or_issuer,benchmark_name,folio_number,units,avg_cost_price,current_price,price_date,holding_since
-INF204K01K15,118632,,Nippon India Large Cap Fund - Growth,mutual_fund,equity,large_cap,,,Nippon India Mutual Fund,NIFTY 100 TRI,44556677,6000,50.0000,60.0000,2026-08-19,2022-06-14
-INF846K01131,120505,,Axis Midcap Fund - Growth,mutual_fund,equity,mid_cap,,,Axis Mutual Fund,NIFTY MIDCAP 150 TRI,33445566,3000,80.0000,100.0000,2026-08-19,2022-07-25
-INF179K01XQ0,118955,,HDFC Flexi Cap Fund - Growth,mutual_fund,equity,flexi_cap,,,HDFC AMC,NIFTY 500 TRI,90887766,2000,100.0000,130.0000,2026-08-19,2021-11-30
-INE040A01034,,HDFCBANK,HDFC Bank Ltd,equity,equity,large_cap,Financial Services,Private Sector Bank,,NIFTY 50,,125,1500.0000,1680.0000,2026-08-19,2023-08-09
-INE009A01021,,INFY,Infosys Ltd,equity,equity,large_cap,Information Technology,IT Services,,NIFTY 50,,115,1800.0000,2000.0000,2026-08-19,2023-05-21
-INF109K016L0,120754,,ICICI Prudential Corporate Bond Fund - Growth,mutual_fund,debt,corporate_bond,,,ICICI Prudential AMC,CRISIL Corporate Bond Index,11224455,12000,24.0000,25.0000,2026-08-19,2022-04-18
-INF200K01T51,119807,,SBI Magnum Gilt Fund - Growth,mutual_fund,debt,gilt,,,SBI Mutual Fund,CRISIL Dynamic Gilt Index,55667788,4000,49.0000,50.0000,2026-08-19,2022-05-23
-,,,Savings Account Balance,cash,cash,cash,,,,,,140000,1.0000,1.0000,2026-08-19,
