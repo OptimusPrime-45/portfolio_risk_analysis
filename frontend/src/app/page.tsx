@@ -16,7 +16,15 @@ export default function HomePage() {
 
   useEffect(() => {
     if (loading) return;
-    router.replace(user ? "/queue" : "/login");
+    if (!user) {
+      router.replace("/login");
+    } else if (user.role === "investor") {
+      router.replace("/investor");
+    } else if (user.role === "admin") {
+      router.replace("/admin/assumptions");
+    } else {
+      router.replace("/queue");
+    }
   }, [user, loading, router]);
 
   return <LoadingState />;

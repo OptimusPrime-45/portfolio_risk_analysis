@@ -20,10 +20,11 @@ import { useAuth } from "@/lib/auth-context";
 interface NavItem {
   href: string;
   label: string;
-  roles: Array<"advisor" | "admin">;
+  roles: Array<"advisor" | "admin" | "investor">;
 }
 
 const NAV: NavItem[] = [
+  { href: "/investor", label: "My Investments", roles: ["investor"] },
   { href: "/queue", label: "Triage Queue", roles: ["advisor", "admin"] },
   { href: "/clients", label: "Clients", roles: ["advisor", "admin"] },
   { href: "/admin/rules", label: "Rules", roles: ["admin"] },
@@ -35,35 +36,51 @@ const NAV: NavItem[] = [
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, loading, logout } = useAuth();
+  const { user, loading, logout, isInvestor } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!loading && !user) router.replace("/login");
-  }, [user, loading, router]);
+    if (loading) return;
+    if (!user) {
+      router.replace("/login");
+      return;
+    }
+    // Investor can only stay on /investor
+    if (user.role === "investor" && pathname !== "/investor") {
+      router.replace("/investor");
+    }
+  }, [user, loading, router, pathname]);
 
   if (loading) return <LoadingState />;
-  // Render nothing rather than the shell while the redirect lands - a flash of
-  // an advisor's client list before bouncing to login looks like a leak.
   if (!user) return null;
 
   const visible = NAV.filter((item) =>
-    item.roles.includes(user.role as "advisor" | "admin"),
+    item.roles.includes(user.role as "advisor" | "admin" | "investor"),
   );
 
+  const homeHref = isInvestor ? "/investor" : "/queue";
+
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="min-h-screen bg-slate-50/50">
+      <header className="border-b border-slate-200 bg-white sticky top-0 z-30 shadow-xs">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
-          <div className="flex items-center gap-8">
-            <Link href="/queue" className="text-sm font-semibold text-slate-900">
-              Portfolio Risk Engine
+          <div className="flex items-center gap-6">
+            <Link href={homeHref} className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-900 text-xs font-bold text-white">
+                P
+              </span>
+              <span>Portfolio Risk Engine</span>
+              {isInvestor ? (
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 border border-emerald-200">
+                  Investor Portal
+                </span>
+              ) : null}
             </Link>
             <nav className="flex items-center gap-1">
               {visible.map((item) => {
                 const active =
-                  pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  pathname === item.href || (item.href !== "/investor" && pathname.startsWith(`${item.href}/`));
                 return (
                   <Link
                     key={item.href}
