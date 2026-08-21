@@ -552,3 +552,129 @@ export interface AdminUserCreate {
   reassign_investor_ids?: string[];
   assigned_investor_ids?: string[];
 }
+
+// ---------------------------------------------------------------------------
+// Investor Dashboard
+// ---------------------------------------------------------------------------
+
+export interface AdvisorContactSummary {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  firm_name: string | null;
+}
+
+export interface InvestorProfileSummary {
+  id: string;
+  client_code: string;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  risk_category: string;
+  investment_objective: string | null;
+  segment: string;
+  age_band: string;
+  kyc_status: string | null;
+  investment_horizon_years: number | null;
+  model_portfolio_name: string | null;
+}
+
+export interface PortfolioOverviewSummary {
+  portfolio_id: string;
+  name: string;
+  total_current_value: string;
+  total_invested_value: string;
+  total_unrealised_gain: string;
+  absolute_return_pct: string;
+  cash_balance: string;
+  holdings_count: number;
+  as_of_date: string | null;
+  health_score: string | null;
+  last_analysed_at: string | null;
+}
+
+export interface AssetAllocationItem {
+  asset_class: string;
+  current_value: string;
+  weight_pct: string;
+  target_weight_pct: string | null;
+  min_weight_pct: string | null;
+  max_weight_pct: string | null;
+  status: "in_band" | "overweight" | "underweight";
+}
+
+export interface SectorExposureItem {
+  sector: string;
+  current_value: string;
+  weight_pct: string;
+}
+
+export interface HoldingItemSummary {
+  id: string;
+  instrument_name: string;
+  instrument_code: string | null;
+  asset_class: string;
+  category: string | null;
+  sector: string | null;
+  units: string;
+  avg_cost_price: string;
+  current_price: string;
+  price_date: string | null;
+  invested_value: string;
+  current_value: string;
+  unrealised_gain: string;
+  return_pct: string;
+  weight_pct: string;
+}
+
+export interface CandidateActionSummary {
+  rule_code: string;
+  description: string;
+  amount: string;
+  delta_probability: string | null;
+  probability_after: string | null;
+}
+
+export interface InvestorGoalSummary {
+  id: string;
+  name: string | null;
+  goal_type: string;
+  target_amount: string;
+  target_date: string;
+  annual_contribution: string;
+  horizon_years: number;
+  priority: number;
+  probability: string | null;
+  median_wealth: string | null;
+  p5_wealth: string | null;
+  p95_wealth: string | null;
+  expected_terminal_wealth: string | null;
+  on_track_status: "on_track" | "moderate_risk" | "high_risk" | "unknown";
+}
+
+export interface InvestorInsightSummary {
+  id: string;
+  rule_code: string;
+  category: string;
+  severity: string;
+  title: string;
+  description: string;
+  recommendation: string | null;
+  amount_at_stake: string;
+  status: string;
+  candidate_actions: CandidateActionSummary[];
+}
+
+export interface InvestorDashboardResponse {
+  investor: InvestorProfileSummary;
+  advisor: AdvisorContactSummary | null;
+  portfolio: PortfolioOverviewSummary | null;
+  asset_allocation: AssetAllocationItem[];
+  sector_exposure: SectorExposureItem[];
+  holdings: HoldingItemSummary[];
+  goals: InvestorGoalSummary[];
+  insights: InvestorInsightSummary[];
+  generated_at: string;
+}
+

@@ -19,6 +19,7 @@ from app.api.v1.routes import (
     ingestion,
     insights,
     investors,
+    investor_dashboard,
     portfolios,
 )
 
@@ -30,6 +31,7 @@ api_router = APIRouter(
 api_router.include_router(health_router)
 api_router.include_router(auth_router)
 api_router.include_router(investors.router)
+api_router.include_router(investor_dashboard.router)
 api_router.include_router(ingestion.router)
 api_router.include_router(portfolios.router)
 api_router.include_router(analysis.router)
