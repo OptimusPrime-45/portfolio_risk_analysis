@@ -17,7 +17,11 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!loading && user) router.replace("/queue");
+    if (!loading && user) {
+      if (user.role === "admin") router.replace("/admin/assumptions");
+      else if (user.role === "investor") router.replace("/investor");
+      else router.replace("/queue");
+    }
   }, [user, loading, router]);
 
   async function handleSubmit(event: FormEvent) {
@@ -27,8 +31,13 @@ export default function LoginPage() {
 
     try {
       const authenticated = await login(email, password);
-      // Admins land on assumptions - governance is their job, not triage.
-      router.replace(authenticated.role === "admin" ? "/admin/assumptions" : "/queue");
+      if (authenticated.role === "admin") {
+        router.replace("/admin/assumptions");
+      } else if (authenticated.role === "investor") {
+        router.replace("/investor");
+      } else {
+        router.replace("/queue");
+      }
     } catch (cause) {
       // 401 gets a human sentence; anything else keeps its own message, which
       // for a network failure names the API URL and is far more useful.
@@ -110,7 +119,7 @@ export default function LoginPage() {
         </Card>
 
         <p className="mt-4 text-center text-xs text-slate-400">
-          Seeded demo accounts: advisor1@example.com / admin@example.com
+          Seeded demo accounts: advisor1@example.com / admin@example.com / demo-mod-01@example.com (pw: password123)
         </p>
       </div>
     </main>

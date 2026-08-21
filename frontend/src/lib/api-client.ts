@@ -30,6 +30,7 @@ import type {
   IngestionUploadResponse,
   Insight,
   Investor,
+  InvestorDashboardResponse,
   LoginResponse,
   ModelPortfolio,
   ModelPortfolioUpdate,
@@ -257,6 +258,11 @@ export const api = {
 
   investorDetail(investorId: string): Promise<Investor> {
     return request<Investor>(`/investors/${investorId}`);
+  },
+
+  investorDashboard(investorId?: string): Promise<InvestorDashboardResponse> {
+    const qs = investorId ? `?investor_id=${encodeURIComponent(investorId)}` : "";
+    return request<InvestorDashboardResponse>(`/investor/dashboard${qs}`);
   },
 
   goals(investorId: string): Promise<{ items: Goal[]; total: number }> {

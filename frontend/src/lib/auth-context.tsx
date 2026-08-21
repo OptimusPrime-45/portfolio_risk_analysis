@@ -30,6 +30,7 @@ interface AuthState {
   logout: () => void;
   isAdmin: boolean;
   isAdvisor: boolean;
+  isInvestor: boolean;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -92,6 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       isAdmin: user?.role === "admin",
       isAdvisor: user?.role === "advisor",
+      isInvestor: user?.role === "investor",
     }),
     [user, loading, login, logout],
   );

@@ -52,6 +52,28 @@ async def _seed_advisors(db: AsyncSession) -> dict:
     return advisors
 
 
+async def _seed_investor_users(db: AsyncSession) -> None:
+    created = 0
+    existing = 0
+    for spec in dd.DEMO_INVESTORS:
+        email = f"{spec['client_code'].lower()}@example.com"
+        user = await get_user_by_email(db, email)
+        if user is None:
+            user = User(
+                email=email,
+                password_hash=hash_password("password123"),
+                full_name=spec["full_name"],
+                role="investor",
+                is_active=True,
+            )
+            db.add(user)
+            await db.flush()
+            created += 1
+        else:
+            existing += 1
+    log(f"investor users: {created} created, {existing} already present")
+
+
 async def _horizon_years(target: date) -> int:
     days = (target - date.today()).days
     return max(0, round(days / 365.25))
@@ -60,6 +82,8 @@ async def _horizon_years(target: date) -> int:
 async def run(db: AsyncSession) -> None:
     await get_or_create_admin(db)
     advisors = await _seed_advisors(db)
+    await _seed_investor_users(db)
+
 
     instruments = {
         i.scheme_code: i
