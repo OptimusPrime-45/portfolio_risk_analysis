@@ -22,6 +22,7 @@ from app.api.v1.routes import (
     investors,
     investor_dashboard,
     portfolios,
+    simulation,
 )
 
 
@@ -50,4 +51,5 @@ api_router.include_router(admin_scoring.router)
 api_router.include_router(admin_users.router)
 api_router.include_router(admin_assumptions.router)
 api_router.include_router(admin_audit.router)
+api_router.include_router(simulation.router)
 

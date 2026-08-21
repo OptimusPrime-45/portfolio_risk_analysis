@@ -959,4 +959,70 @@ class PortfolioService:
         )
         return await PortfolioService.update_portfolio_holdings(
             db=db, portfolio_id=portfolio_id, data=batch_req, current_user=current_user
-        )
+        )
+
+    @staticmethod
+    async def get_fund_overlap(
+        db: AsyncSession,
+        portfolio_id: uuid.UUID,
+    ):
+        from app.models.instrument import FundHolding
+        from app.repositories.portfolio_repo import PortfolioRepository
+        from app.schemas.portfolio import FundOverlapMatrix, FundOverlapPair
+        
+        portfolio_repo = PortfolioRepository(db)
+        portfolio_ctx, _ = await portfolio_repo.get_analysis_contexts(portfolio_id)
+        
+        fund_instrument_ids = [
+            uuid.UUID(h.instrument_id) 
+            for h in portfolio_ctx.holdings 
+            if h.asset_class.lower() in ["mutual funds", "mutual fund"]
+        ]
+        
+        if not fund_instrument_ids:
+            return FundOverlapMatrix(portfolio_id=str(portfolio_id), pairs=[])
+            
+        fund_holdings_query = select(FundHolding).where(
+            FundHolding.fund_instrument_id.in_(fund_instrument_ids)
+        )
+        result = await db.execute(fund_holdings_query)
+        fund_holdings_orm = result.scalars().all()
+        
+        fund_map = {}
+        for fh in fund_holdings_orm:
+            fund_id = str(fh.fund_instrument_id)
+            underlying_id = str(fh.underlying_instrument_id) if fh.underlying_instrument_id else fh.underlying_name
+            if fund_id not in fund_map:
+                fund_map[fund_id] = set()
+            fund_map[fund_id].add(underlying_id)
+            
+        holdings_by_instrument = {h.instrument_id: h.instrument_name for h in portfolio_ctx.holdings}
+        
+        pairs = []
+        fund_ids = list(fund_map.keys())
+        n = len(fund_ids)
+        
+        for i in range(n):
+            for j in range(i + 1, n):
+                fund_a_id = fund_ids[i]
+                fund_b_id = fund_ids[j]
+                
+                set_a = fund_map[fund_a_id]
+                set_b = fund_map[fund_b_id]
+                
+                intersection = set_a.intersection(set_b)
+                if not intersection:
+                    continue
+                    
+                overlap_pct = Decimal(len(intersection)) / Decimal(min(len(set_a), len(set_b))) * Decimal("100")
+                
+                pairs.append(FundOverlapPair(
+                    fund_a_id=fund_a_id,
+                    fund_a_name=holdings_by_instrument.get(fund_a_id, "Unknown Fund"),
+                    fund_b_id=fund_b_id,
+                    fund_b_name=holdings_by_instrument.get(fund_b_id, "Unknown Fund"),
+                    overlap_pct=f"{overlap_pct:.1f}",
+                    shared_holdings_count=len(intersection)
+                ))
+                
+        return FundOverlapMatrix(portfolio_id=str(portfolio_id), pairs=pairs)

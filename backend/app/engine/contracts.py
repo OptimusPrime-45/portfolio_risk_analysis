@@ -64,6 +64,9 @@ class PortfolioContext:
     weights_by_asset_class: Dict[str, Decimal] = field(default_factory=dict)
     weights_by_sector: Dict[str, Decimal] = field(default_factory=dict)
     
+    # Fund look-through mapping: fund_instrument_id -> List of underlying_instrument_id
+    fund_holdings: Dict[str, List[str]] = field(default_factory=dict)
+    
     @property
     def total_unrealised_gain(self) -> Decimal:
         return self.total_current_value - self.total_invested_value

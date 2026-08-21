@@ -46,6 +46,10 @@ import type {
   ScoringConfigUpdate,
   TriageQueue,
   User,
+  SimulationCreate,
+  SimulationResponse,
+  FundOverlapMatrix,
+  PortfolioHolding,
 } from "./types";
 
 const API_BASE_URL =
@@ -230,6 +234,22 @@ function extractDetail(payload: unknown): string | null {
 // ---------------------------------------------------------------------------
 
 export const api = {
+  // ---------------- Bonus Features ----------------
+  runSimulation(payload: SimulationCreate): Promise<SimulationResponse> {
+    return request<SimulationResponse>("/simulations", {
+      method: "POST",
+      body: payload,
+    });
+  },
+
+  fundOverlap(portfolioId: string): Promise<FundOverlapMatrix> {
+    return request<FundOverlapMatrix>(`/portfolios/${portfolioId}/overlap`);
+  },
+
+  getPortfolioHoldings(portfolioId: string): Promise<PortfolioHolding[]> {
+    return request<PortfolioHolding[]>(`/portfolios/${portfolioId}/holdings`);
+  },
+
   // ---------------- Authentication ----------------
   async login(email: string, password: string): Promise<LoginResponse> {
     const result = await request<LoginResponse>("/auth/login", {
