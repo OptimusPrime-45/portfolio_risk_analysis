@@ -155,10 +155,10 @@ export default function RulesManagementPage() {
           <Card>
             <CardHeader
               title="Rule Catalogue"
-              subtitle={`${rules.data?.length || 0} registered rules`}
+              subtitle={`${(Array.isArray(rules.data) ? rules.data.length : 0)} registered rules`}
             />
             <div className="divide-y divide-slate-100">
-              {rules.data?.map((rule) => {
+              {(Array.isArray(rules.data) ? rules.data : []).map((rule) => {
                 const isSelected = selectedRule?.id === rule.id;
                 return (
                   <div

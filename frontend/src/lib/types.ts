@@ -485,7 +485,8 @@ export interface ScoringSetting {
 }
 
 export interface ScoringConfigResponse {
-  setting: ScoringSetting;
+  settings?: ScoringSetting;
+  setting?: ScoringSetting;
   severity_bands: SeverityBand[];
 }
 
@@ -504,9 +505,12 @@ export interface ScoringConfigUpdate {
   }>;
 }
 
-// ---------------------------------------------------------------------------
-// Admin User Management
-// ---------------------------------------------------------------------------
+export interface AdminAdvisorProfile {
+  employee_code: string;
+  branch: string;
+  segment_focus: string;
+  can_override_thresholds: boolean;
+}
 
 export interface AdminUserListItem {
   id: string;
@@ -515,16 +519,24 @@ export interface AdminUserListItem {
   role: string;
   phone: string | null;
   is_active: boolean;
-  employee_code: string | null;
-  branch: string | null;
-  segment_focus: string | null;
-  assigned_investors_count: number;
-  assigned_investors: Array<{
+  advisor_profile?: AdminAdvisorProfile | null;
+  employee_code?: string | null;
+  branch?: string | null;
+  segment_focus?: string | null;
+  investors?: Array<{
+    id: string;
+    client_code: string;
+    full_name: string;
+    risk_category: string;
+    segment: string;
+    is_active: boolean;
+  }>;
+  assigned_investors?: Array<{
     id: string;
     client_code: string;
     full_name: string;
   }>;
-  created_at: string;
+  created_at?: string;
 }
 
 export interface AdminUserCreate {
@@ -536,5 +548,7 @@ export interface AdminUserCreate {
   employee_code?: string | null;
   branch?: string | null;
   segment_focus?: string | null;
+  can_override_thresholds?: boolean;
+  reassign_investor_ids?: string[];
   assigned_investor_ids?: string[];
 }

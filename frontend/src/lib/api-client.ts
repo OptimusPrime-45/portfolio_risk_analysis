@@ -140,6 +140,12 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const payload = text ? safeJsonParse(text) : null;
 
   if (!response.ok) {
+    if (response.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/")) {
+      clearSession();
+      if (window.location.pathname !== "/login") {
+        window.location.href = "/login";
+      }
+    }
     throw new ApiError(
       response.status,
       extractDetail(payload) ?? `Request failed (${response.status})`,
@@ -293,8 +299,9 @@ export const api = {
   },
 
   // ---------------- Admin: Rules Management ----------------
-  adminRules(): Promise<AdminRuleDefinition[]> {
-    return request<AdminRuleDefinition[]>("/admin/rules");
+  async adminRules(): Promise<AdminRuleDefinition[]> {
+    const res = await request<{ items: AdminRuleDefinition[]; total: number } | AdminRuleDefinition[]>("/admin/rules");
+    return Array.isArray(res) ? res : (res?.items ?? []);
   },
 
   createAdminRule(payload: AdminRuleCreate): Promise<AdminRuleDefinition> {
@@ -304,8 +311,9 @@ export const api = {
     });
   },
 
-  adminRuleConfigs(code: string): Promise<AdminRuleConfig[]> {
-    return request<AdminRuleConfig[]>(`/admin/rules/${code}/configs`);
+  async adminRuleConfigs(code: string): Promise<AdminRuleConfig[]> {
+    const res = await request<{ items: AdminRuleConfig[]; total: number } | AdminRuleConfig[]>(`/admin/rules/${code}/configs`);
+    return Array.isArray(res) ? res : (res?.items ?? []);
   },
 
   saveAdminRuleConfig(code: string, payload: AdminRuleConfigCreate): Promise<AdminRuleConfig> {
@@ -365,9 +373,13 @@ export const api = {
   },
 
   createAdminUser(payload: AdminUserCreate): Promise<AdminUserListItem> {
+    const body = {
+      ...payload,
+      reassign_investor_ids: payload.reassign_investor_ids ?? payload.assigned_investor_ids ?? [],
+    };
     return request<AdminUserListItem>("/admin/users", {
       method: "POST",
-      body: payload,
+      body,
     });
   },
 

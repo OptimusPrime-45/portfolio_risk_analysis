@@ -170,8 +170,9 @@ class InsightService:
         """
         Assemble the prioritised cross-client Action Queue for an advisor.
         """
+        advisor_id = current_user.id if current_user.role == "advisor" else None
         items = await self.repo.get_action_queue(
-            advisor_id=current_user.id,
+            advisor_id=advisor_id,
             severity=severity,
             insight_type=insight_type,
             limit=limit,

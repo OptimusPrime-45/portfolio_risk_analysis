@@ -105,37 +105,43 @@ export default function UserManagementPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
-              {users.data?.map((u) => (
-                <tr key={u.id} className="hover:bg-slate-50">
-                  <td className="px-5 py-3.5">
-                    <p className="font-semibold text-slate-900">{u.full_name}</p>
-                    <p className="text-slate-500">{u.email}</p>
-                  </td>
-                  <td className="px-5 py-3.5 font-mono text-slate-600">
-                    {u.employee_code || "—"}
-                  </td>
-                  <td className="px-5 py-3.5 text-slate-700">{u.branch || "—"}</td>
-                  <td className="px-5 py-3.5 capitalize text-slate-700">
-                    {u.segment_focus || "—"}
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <div className="flex flex-wrap gap-1">
-                      {u.assigned_investors.length > 0 ? (
-                        u.assigned_investors.map((inv) => (
-                          <Badge key={inv.id} tone="neutral">
-                            {inv.full_name}
-                          </Badge>
-                        ))
-                      ) : (
-                        <span className="text-slate-400">0 clients</span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-5 py-3.5 text-right text-slate-500">
-                    {formatDate(u.created_at)}
-                  </td>
-                </tr>
-              ))}
+              {users.data?.map((u) => {
+                const empCode = u.advisor_profile?.employee_code || u.employee_code || "—";
+                const branch = u.advisor_profile?.branch || u.branch || "—";
+                const segment = u.advisor_profile?.segment_focus || u.segment_focus || "—";
+                const investorList = u.investors || u.assigned_investors || [];
+                return (
+                  <tr key={u.id} className="hover:bg-slate-50">
+                    <td className="px-5 py-3.5">
+                      <p className="font-semibold text-slate-900">{u.full_name}</p>
+                      <p className="text-slate-500">{u.email}</p>
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-slate-600">
+                      {empCode}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-700">{branch}</td>
+                    <td className="px-5 py-3.5 capitalize text-slate-700">
+                      {segment}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <div className="flex flex-wrap gap-1">
+                        {investorList.length > 0 ? (
+                          investorList.map((inv) => (
+                            <Badge key={inv.id} tone="neutral">
+                              {inv.full_name}
+                            </Badge>
+                          ))
+                        ) : (
+                          <span className="text-slate-400">0 clients</span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-5 py-3.5 text-right text-slate-500">
+                      {u.created_at ? formatDate(u.created_at) : "Active"}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

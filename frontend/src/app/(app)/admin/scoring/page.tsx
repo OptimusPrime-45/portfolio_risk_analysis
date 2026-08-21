@@ -38,21 +38,25 @@ export default function ScoringConfigurationPage() {
 
   useEffect(() => {
     if (!scoringData.data) return;
-    const { setting, severity_bands } = scoringData.data;
-    setWeightBreach(String(setting.weight_breach));
-    setWeightAmount(String(setting.weight_amount));
-    setWeightRule(String(setting.weight_rule));
-    setCapAmount(String(setting.amount_normalisation_cap || 1000000));
-    setBands(
-      severity_bands.map((b) => ({
-        name: b.name,
-        min_score: String(b.min_score),
-        max_score: String(b.max_score),
-        health_deduction: String(b.health_deduction),
-        colour_token: b.colour_token,
-        sort_order: b.sort_order,
-      })),
-    );
+    const settingObj = scoringData.data.settings || scoringData.data.setting;
+    if (settingObj) {
+      setWeightBreach(String(settingObj.weight_breach ?? "0.40"));
+      setWeightAmount(String(settingObj.weight_amount ?? "0.40"));
+      setWeightRule(String(settingObj.weight_rule ?? "0.20"));
+      setCapAmount(String(settingObj.amount_normalisation_cap ?? 1000000));
+    }
+    if (scoringData.data.severity_bands) {
+      setBands(
+        scoringData.data.severity_bands.map((b) => ({
+          name: b.name,
+          min_score: String(b.min_score),
+          max_score: String(b.max_score),
+          health_deduction: String(b.health_deduction),
+          colour_token: b.colour_token,
+          sort_order: b.sort_order,
+        })),
+      );
+    }
   }, [scoringData.data]);
 
   const totalWeights =

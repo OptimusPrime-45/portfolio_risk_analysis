@@ -20,7 +20,7 @@ async def get_action_queue(
     insight_type: Optional[str] = Query(None, description="Filter by type: risk, opportunity"),
     limit: int = Query(50, ge=1, le=100),
     skip: int = Query(0, ge=0),
-    current_user: User = Depends(require_role(["advisor"])),
+    current_user: User = Depends(require_role(["advisor", "admin"])),
     db: AsyncSession = Depends(get_db),
 ):
     """
