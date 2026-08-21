@@ -59,6 +59,32 @@ class PortfolioSnapshotResponse(BaseModel):
     created_at: datetime
 
 
+class PortfolioMetricResponse(BaseModel):
+    id: uuid.UUID
+    dimension_type: str
+    dimension_value: str
+    invested_value: Decimal
+    current_value: Decimal
+    weight_pct: Decimal
+    holdings_count: int
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class FundOverlapPair(BaseModel):
+    fund_a_id: str
+    fund_a_name: str
+    fund_b_id: str
+    fund_b_name: str
+    overlap_pct: str
+    shared_holdings_count: int
+
+
+class FundOverlapMatrix(BaseModel):
+    portfolio_id: str
+    pairs: List[FundOverlapPair]
+
+
 class MetricItem(BaseModel):
     name: str
     invested_value: Decimal

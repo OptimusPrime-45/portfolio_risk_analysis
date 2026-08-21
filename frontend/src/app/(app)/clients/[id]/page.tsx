@@ -17,6 +17,8 @@ import { useParams } from "next/navigation";
 
 import { CandidateActionCard, InsightCard } from "@/components/action-card";
 import { CasUploadModal } from "@/components/cas-upload-modal";
+import { WhatIfSimulator } from "@/components/what-if-simulator";
+import { FundOverlapPanel } from "@/components/fund-overlap-panel";
 import { GoalProbabilityHeadline } from "@/components/goal-probability";
 import {
   Badge,
@@ -431,6 +433,18 @@ export default function ClientDetailPage() {
           </div>
         </div>
       </Card>
+      {/* ---- bonus features ---------------------------------------- */}
+      {run.data?.run?.portfolio_id && (
+        <div className="grid gap-5 lg:grid-cols-2 mt-5">
+          <WhatIfSimulator 
+            portfolioId={run.data.run.portfolio_id} 
+            currentHealthScore={Number(run.data.run.health_score ?? 100)} 
+          />
+          <FundOverlapPanel 
+            portfolioId={run.data.run.portfolio_id} 
+          />
+        </div>
+      )}
     </div>
   );
 }

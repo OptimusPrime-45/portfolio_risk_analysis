@@ -846,4 +846,69 @@ export interface AllocationFitResponse {
   fit_summary: FitSummary;
   allocations: AllocationFitLineItem[];
   summary_text: string;
+
+// ---------------------------------------------------------------------------
+// Bonus Features
+// ---------------------------------------------------------------------------
+
+export interface SimulationMutation {
+  holding_id: string;
+  delta_units?: number;
+  delta_value?: number;
+}
+
+export interface SimulationCreate {
+  portfolio_id: string;
+  mutations: SimulationMutation[];
+}
+
+export interface SimulationResponse {
+  portfolio_id: string;
+  health_score_before: number;
+  health_score_after: number;
+  health_delta: number;
+  probability_before?: number;
+  probability_after?: number;
+}
+
+export interface FundOverlapPair {
+  fund_a_id: string;
+  fund_a_name: string;
+  fund_b_id: string;
+  fund_b_name: string;
+  overlap_pct: string;
+  shared_holdings_count: number;
+}
+
+export interface FundOverlapMatrix {
+  portfolio_id: string;
+  pairs: FundOverlapPair[];
+}
+
+/** app/schemas/portfolio.py :: HoldingResponse */
+export interface PortfolioHolding {
+  id: string;
+  snapshot_id: string;
+  instrument_id: string;
+  isin: string | null;
+  scheme_code: string | null;
+  symbol: string | null;
+  name: string;
+  instrument_type: string;
+  asset_class: string;
+  sub_category: string | null;
+  sector: string | null;
+  industry: string | null;
+  amc_or_issuer: string | null;
+  folio_number: string | null;
+  units: string;
+  avg_cost_price: string | null;
+  current_price: string;
+  price_date: string;
+  invested_value: string;
+  current_value: string;
+  unrealised_gain: string;
+  absolute_return_pct: string;
+  weight_pct: string;
+  is_unmapped: boolean;
 }

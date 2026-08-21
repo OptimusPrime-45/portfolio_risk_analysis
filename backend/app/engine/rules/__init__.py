@@ -15,6 +15,7 @@ try:
     import app.engine.rules.idle_cash
     import app.engine.rules.single_stock_concentration
     import app.engine.rules.asset_allocation_mismatch
+    import app.engine.rules.fund_overlap
 except ImportError:
     pass
 

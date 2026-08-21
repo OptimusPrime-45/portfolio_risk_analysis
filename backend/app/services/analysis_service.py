@@ -20,6 +20,7 @@ from app.engine.scoring.prioritiser import Prioritiser, ScoringParams, SeverityB
 from app.models.analysis import AnalysisRun, PortfolioMetric
 from app.models.insight import Insight, InsightHolding
 from app.models.projection import CandidatePricing, GoalProjection
+from app.models.instrument import FundHolding
 from app.models.user import User
 from app.services.assumption_service import AssumptionService
 from app.services.goal_service import GoalService
@@ -61,6 +62,28 @@ class AnalysisService:
         portfolio_ctx, investor_ctx = await self.portfolio_repo.get_analysis_contexts(
             uuid.UUID(portfolio_id)
         )
+        
+        # 1b. Fetch mutual fund look-throughs for the portfolio's holdings
+        fund_instrument_ids = [
+            uuid.UUID(h.instrument_id) 
+            for h in portfolio_ctx.holdings 
+            if h.asset_class.lower() == "mutual funds" or h.asset_class.lower() == "mutual fund"
+        ]
+        
+        if fund_instrument_ids:
+            fund_holdings_query = select(FundHolding).where(
+                FundHolding.fund_instrument_id.in_(fund_instrument_ids)
+            )
+            result = await self.session.execute(fund_holdings_query)
+            fund_holdings_orm = result.scalars().all()
+            
+            # Group by fund_instrument_id
+            for fh in fund_holdings_orm:
+                fund_id = str(fh.fund_instrument_id)
+                underlying_id = str(fh.underlying_instrument_id) if fh.underlying_instrument_id else fh.underlying_name
+                if fund_id not in portfolio_ctx.fund_holdings:
+                    portfolio_ctx.fund_holdings[fund_id] = []
+                portfolio_ctx.fund_holdings[fund_id].append(underlying_id)
         
         # Fetch raw config ORM objects
         rule_defs = await self.config_repo.get_applicable_rules(

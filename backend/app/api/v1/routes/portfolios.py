@@ -17,6 +17,7 @@ from app.schemas.portfolio import (
     PortfolioEditResponse,
     PortfolioSnapshotResponse,
     PortfolioSummaryResponse,
+    FundOverlapMatrix,
 )
 from app.services.analysis_service import AnalysisService
 from app.services.portfolio_service import PortfolioService
@@ -128,6 +129,17 @@ async def get_portfolio_holdings(
     Get all normalized holdings with calculated portfolio weights.
     """
     return await PortfolioService.get_holdings(db=db, portfolio_id=portfolio.id)
+
+
+@router.get("/{id}/overlap", response_model=FundOverlapMatrix)
+async def get_fund_overlap(
+    portfolio: Annotated[Portfolio, Depends(require_portfolio_access)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """
+    Get mutual fund overlap matrix for the portfolio.
+    """
+    return await PortfolioService.get_fund_overlap(db=db, portfolio_id=portfolio.id)
 
 
 @router.put("/{id}/holdings", response_model=PortfolioEditResponse)
