@@ -17,6 +17,7 @@ import { useState } from "react";
 
 import {
   Badge,
+  Button,
   Card,
   CardHeader,
   EmptyState,
@@ -25,6 +26,7 @@ import {
 } from "@/components/ui";
 import { ProbabilityBar } from "@/components/goal-probability";
 import { toConversationPrompt } from "@/components/action-card";
+import { CasUploadModal } from "@/components/cas-upload-modal";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
 import {
@@ -41,11 +43,29 @@ type Ordering = "goal" | "severity";
 
 export default function QueuePage() {
   const [ordering, setOrdering] = useState<Ordering>("goal");
+  const [isCasModalOpen, setIsCasModalOpen] = useState(false);
+  const [selectedInvestor, setSelectedInvestor] = useState<{ id: string; name: string } | null>(
+    null,
+  );
 
   const triage = useApi(() => api.triageQueue());
   // Fetched eagerly so the toggle is instant. The comparison is the point; a
   // spinner between the two orderings would blunt it.
   const severity = useApi(() => api.actionQueue());
+
+  const handleOpenCasUpload = (investorId?: string, investorName?: string) => {
+    if (investorId && investorName) {
+      setSelectedInvestor({ id: investorId, name: investorName });
+    } else {
+      setSelectedInvestor(null);
+    }
+    setIsCasModalOpen(true);
+  };
+
+  const handleUploadSuccess = () => {
+    triage.reload();
+    severity.reload();
+  };
 
   if (triage.loading) return <LoadingState label="Loading your book…" />;
   if (triage.error) return <ErrorState message={triage.error} onRetry={triage.reload} />;
@@ -54,6 +74,11 @@ export default function QueuePage() {
       <EmptyState
         title="No clients to triage yet"
         description="Seed the demo data and run a batch analysis to populate the queue."
+        action={
+          <Button variant="primary" onClick={() => handleOpenCasUpload()}>
+            Upload CAS Portfolio
+          </Button>
+        }
       />
     );
   }
@@ -73,7 +98,29 @@ export default function QueuePage() {
           </p>
         </div>
 
-        <OrderingToggle value={ordering} onChange={setOrdering} />
+        <div className="flex items-center gap-3">
+          <Button
+            variant="secondary"
+            className="text-xs"
+            onClick={() => handleOpenCasUpload()}
+          >
+            <svg
+              className="h-4 w-4 text-slate-500 mr-1.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"
+              />
+            </svg>
+            Upload CAS
+          </Button>
+          <OrderingToggle value={ordering} onChange={setOrdering} />
+        </div>
       </header>
 
       {/* The answer, before any scrolling. */}
@@ -88,12 +135,22 @@ export default function QueuePage() {
             />
             <ul className="divide-y divide-slate-100">
               {ranked.map((item, index) => (
-                <TriageRow key={item.investor_id} item={item} position={index + 1} />
+                <TriageRow
+                  key={item.investor_id}
+                  item={item}
+                  position={index + 1}
+                  onUploadCas={() => handleOpenCasUpload(item.investor_id, item.full_name)}
+                />
               ))}
             </ul>
           </Card>
 
-          {unranked.length > 0 ? <UnrankedSection items={unranked} /> : null}
+          {unranked.length > 0 ? (
+            <UnrankedSection
+              items={unranked}
+              onUploadCas={(id, name) => handleOpenCasUpload(id, name)}
+            />
+          ) : null}
         </>
       ) : (
         <SeverityQueue
@@ -103,10 +160,22 @@ export default function QueuePage() {
           onRetry={severity.reload}
         />
       )}
+
+      <CasUploadModal
+        investorId={selectedInvestor?.id}
+        investorName={selectedInvestor?.name}
+        isOpen={isCasModalOpen}
+        onClose={() => {
+          setIsCasModalOpen(false);
+          setSelectedInvestor(null);
+        }}
+        onSuccess={handleUploadSuccess}
+      />
     </div>
   );
 }
 
+/** Toggles between the headline triage ranking and the baseline severity ordering. */
 function OrderingToggle({
   value,
   onChange,
@@ -114,19 +183,18 @@ function OrderingToggle({
   value: Ordering;
   onChange: (value: Ordering) => void;
 }) {
-  const options: Array<{ id: Ordering; label: string; hint: string }> = [
-    { id: "goal", label: "Goal risk", hint: "Whose objective is slipping" },
-    { id: "severity", label: "Breach severity", hint: "What tripped a threshold" },
+  const options: Array<{ id: Ordering; label: string }> = [
+    { id: "goal", label: "Goal risk" },
+    { id: "severity", label: "Breach severity" },
   ];
 
   return (
-    <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+    <div className="inline-flex rounded-lg bg-slate-100 p-0.5" role="group">
       {options.map((option) => (
         <button
           key={option.id}
           type="button"
           onClick={() => onChange(option.id)}
-          title={option.hint}
           className={cn(
             "rounded-md px-3 py-1.5 text-sm transition-colors",
             value === option.id
@@ -186,18 +254,26 @@ function CallFirstBanner({ item }: { item: TriageQueueItem }) {
   );
 }
 
-function TriageRow({ item, position }: { item: TriageQueueItem; position: number }) {
+function TriageRow({
+  item,
+  position,
+  onUploadCas,
+}: {
+  item: TriageQueueItem;
+  position: number;
+  onUploadCas?: () => void;
+}) {
   const band = probabilityBand(item.probability);
 
   return (
-    <li className="px-5 py-3 hover:bg-slate-50">
-      <Link href={`/clients/${item.investor_id}`} className="block">
-        <div className="flex items-center gap-4">
-          <span className="numeric w-5 shrink-0 text-sm text-slate-400">{position}</span>
+    <li className="px-5 py-3 hover:bg-slate-50 transition-colors">
+      <div className="flex items-center gap-4">
+        <span className="numeric w-5 shrink-0 text-sm text-slate-400">{position}</span>
 
-          <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1">
+          <Link href={`/clients/${item.investor_id}`} className="block">
             <div className="flex items-center gap-2">
-              <p className="truncate text-sm font-medium text-slate-900">
+              <p className="truncate text-sm font-medium text-slate-900 hover:underline">
                 {item.full_name}
               </p>
               <Badge tone={band.tone}>{band.label}</Badge>
@@ -210,31 +286,44 @@ function TriageRow({ item, position }: { item: TriageQueueItem; position: number
                 ? ` · ${item.open_insight_count} open insight${item.open_insight_count === 1 ? "" : "s"}`
                 : " · no breaches"}
             </p>
-          </div>
-
-          <div className="hidden w-40 shrink-0 sm:block">
-            <ProbabilityBar value={item.probability} />
-            <p className="numeric mt-1 text-right text-xs text-slate-500">
-              {formatProbability(item.probability)}
-            </p>
-          </div>
-
-          <div className="w-28 shrink-0 text-right">
-            {item.best_action ? (
-              <>
-                <p className="numeric text-sm font-semibold text-emerald-600">
-                  {formatDeltaPoints(item.best_action.delta_probability)}
-                </p>
-                <p className="truncate text-[11px] text-slate-500">
-                  {formatRupeesCompact(item.best_action.amount)}
-                </p>
-              </>
-            ) : (
-              <p className="text-[11px] text-slate-400">No action recovers this</p>
-            )}
-          </div>
+          </Link>
         </div>
-      </Link>
+
+        <div className="hidden w-40 shrink-0 sm:block">
+          <ProbabilityBar value={item.probability} />
+          <p className="numeric mt-1 text-right text-xs text-slate-500">
+            {formatProbability(item.probability)}
+          </p>
+        </div>
+
+        <div className="w-28 shrink-0 text-right">
+          {item.best_action ? (
+            <>
+              <p className="numeric text-sm font-semibold text-emerald-600">
+                {formatDeltaPoints(item.best_action.delta_probability)}
+              </p>
+              <p className="truncate text-[11px] text-slate-500">
+                {formatRupeesCompact(item.best_action.amount)}
+              </p>
+            </>
+          ) : (
+            <p className="text-[11px] text-slate-400">No action recovers this</p>
+          )}
+        </div>
+
+        {onUploadCas && (
+          <Button
+            variant="ghost"
+            className="text-xs py-1 px-2.5 shrink-0 text-slate-500 hover:text-slate-900"
+            onClick={(e) => {
+              e.preventDefault();
+              onUploadCas();
+            }}
+          >
+            Upload CAS
+          </Button>
+        )}
+      </div>
     </li>
   );
 }
@@ -245,7 +334,13 @@ function TriageRow({ item, position }: { item: TriageQueueItem; position: number
  * A separate card, with the reason on every row. "We cannot assess this client"
  * must never be mistaken for "this client is fine" (PRD M6).
  */
-function UnrankedSection({ items }: { items: TriageQueueItem[] }) {
+function UnrankedSection({
+  items,
+  onUploadCas,
+}: {
+  items: TriageQueueItem[];
+  onUploadCas?: (id: string, name: string) => void;
+}) {
   return (
     <Card>
       <CardHeader
@@ -254,13 +349,24 @@ function UnrankedSection({ items }: { items: TriageQueueItem[] }) {
       />
       <ul className="divide-y divide-slate-100">
         {items.map((item) => (
-          <li key={item.investor_id} className="px-5 py-3">
-            <Link href={`/clients/${item.investor_id}`} className="block hover:underline">
-              <p className="text-sm font-medium text-slate-900">{item.full_name}</p>
-            </Link>
-            <p className="mt-0.5 text-xs text-slate-500">
-              {item.unranked_reason ?? "No goal projection on the latest run."}
-            </p>
+          <li key={item.investor_id} className="px-5 py-3 flex items-center justify-between">
+            <div>
+              <Link href={`/clients/${item.investor_id}`} className="block hover:underline">
+                <p className="text-sm font-medium text-slate-900">{item.full_name}</p>
+              </Link>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {item.unranked_reason ?? "No goal projection on the latest run."}
+              </p>
+            </div>
+            {onUploadCas && (
+              <Button
+                variant="secondary"
+                className="text-xs py-1 px-2.5 shrink-0"
+                onClick={() => onUploadCas(item.investor_id, item.full_name)}
+              >
+                Upload CAS
+              </Button>
+            )}
           </li>
         ))}
       </ul>

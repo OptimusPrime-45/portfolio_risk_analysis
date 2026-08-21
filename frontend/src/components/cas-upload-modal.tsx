@@ -1,26 +1,31 @@
 "use client";
 
-import { useState, useRef } from "react";
-import { Badge, Button, Card, CardHeader } from "@/components/ui";
+import { useState, useRef, useEffect } from "react";
+import { Badge, Button } from "@/components/ui";
 import { api } from "@/lib/api-client";
-import type { IngestionUploadResponse } from "@/lib/types";
+import type { IngestionUploadResponse, Investor } from "@/lib/types";
 
 interface CasUploadModalProps {
-  investorId: string;
-  investorName: string;
+  investorId?: string;
+  investorName?: string;
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: () => void;
 }
 
 export function CasUploadModal({
-  investorId,
-  investorName,
+  investorId: initialInvestorId,
+  investorName: initialInvestorName,
   isOpen,
   onClose,
   onSuccess,
 }: CasUploadModalProps) {
+  const [selectedInvestorId, setSelectedInvestorId] = useState<string>(initialInvestorId || "");
+  const [investors, setInvestors] = useState<Investor[]>([]);
+  const [loadingInvestors, setLoadingInvestors] = useState(false);
+
   const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [analysing, setAnalysing] = useState(false);
@@ -28,7 +33,38 @@ export function CasUploadModal({
   const [result, setResult] = useState<IngestionUploadResponse | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (initialInvestorId) {
+      setSelectedInvestorId(initialInvestorId);
+    } else if (isOpen) {
+      setLoadingInvestors(true);
+      api
+        .investors()
+        .then((data) => {
+          setInvestors(data);
+          if (data.length > 0 && !selectedInvestorId) {
+            setSelectedInvestorId(data[0].id);
+          }
+        })
+        .catch(() => setInvestors([]))
+        .finally(() => setLoadingInvestors(false));
+    }
+  }, [initialInvestorId, isOpen]);
+
+  useEffect(() => {
+    if (file && file.type.startsWith("image/")) {
+      const url = URL.createObjectURL(file);
+      setPreviewUrl(url);
+      return () => URL.revokeObjectURL(url);
+    } else {
+      setPreviewUrl(null);
+    }
+  }, [file]);
+
   if (!isOpen) return null;
+
+  const currentInvestor = investors.find((inv) => inv.id === selectedInvestorId);
+  const displayName = initialInvestorName || currentInvestor?.full_name || "Select Client";
 
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault();
@@ -51,8 +87,9 @@ export function CasUploadModal({
 
   const handleFileSelected = (selectedFile: File) => {
     const ext = selectedFile.name.split(".").pop()?.toLowerCase();
-    if (ext !== "csv" && ext !== "json") {
-      setError("Please select a valid CSV or JSON file.");
+    const validExts = ["csv", "json", "xlsx", "png", "jpg", "jpeg", "webp", "pdf"];
+    if (!ext || !validExts.includes(ext)) {
+      setError("Please select a valid CAS statement (Image, PDF, CSV, JSON, or XLSX).");
       return;
     }
     setFile(selectedFile);
@@ -61,11 +98,14 @@ export function CasUploadModal({
   };
 
   const handleUpload = async () => {
-    if (!file) return;
+    if (!file || !selectedInvestorId) {
+      setError("Please select a client and choose a CAS statement to upload.");
+      return;
+    }
     setUploading(true);
     setError(null);
     try {
-      const resp = await api.uploadCas(investorId, file);
+      const resp = await api.uploadCas(selectedInvestorId, file);
       setResult(resp);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Upload failed.");
@@ -88,13 +128,17 @@ export function CasUploadModal({
     }
   };
 
+  const isImageFile = file && (file.type.startsWith("image/") || file.name.match(/\.(png|jpg|jpeg|webp)$/i));
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-      <div className="w-full max-w-xl rounded-lg bg-white shadow-xl">
+      <div className="w-full max-w-xl rounded-lg bg-white shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Upload CAS Portfolio</h2>
-            <p className="text-xs text-slate-500">Client: {investorName}</p>
+            <h2 className="text-base font-semibold text-slate-900">Upload CAS Portfolio Statement</h2>
+            <p className="text-xs text-slate-500">
+              {initialInvestorId ? `Client: ${displayName}` : "Extract & normalize mutual fund holdings from CAS statement"}
+            </p>
           </div>
           <button
             onClick={onClose}
@@ -104,10 +148,33 @@ export function CasUploadModal({
           </button>
         </div>
 
-        <div className="p-6 space-y-4">
+        <div className="p-6 space-y-4 overflow-y-auto flex-1">
           {error && (
             <div className="rounded-md bg-red-50 p-3 text-xs text-red-700 ring-1 ring-red-200">
               {error}
+            </div>
+          )}
+
+          {!initialInvestorId && (
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Select Client / Investor *
+              </label>
+              {loadingInvestors ? (
+                <p className="text-xs text-slate-500">Loading client book...</p>
+              ) : (
+                <select
+                  value={selectedInvestorId}
+                  onChange={(e) => setSelectedInvestorId(e.target.value)}
+                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs shadow-sm focus:border-slate-900"
+                >
+                  {investors.map((inv) => (
+                    <option key={inv.id} value={inv.id}>
+                      {inv.full_name} ({inv.client_code}) - {inv.risk_category}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           )}
 
@@ -119,16 +186,16 @@ export function CasUploadModal({
                 onDragOver={handleDrag}
                 onDrop={handleDrop}
                 onClick={() => fileInputRef.current?.click()}
-                className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-8 text-center cursor-pointer transition-colors ${
+                className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 text-center cursor-pointer transition-colors ${
                   dragActive
-                    ? "border-indigo-500 bg-indigo-50/50"
+                    ? "border-slate-900 bg-slate-100"
                     : "border-slate-300 hover:border-slate-400 bg-slate-50/50"
                 }`}
               >
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".csv,.json"
+                  accept=".png,.jpg,.jpeg,.webp,.pdf,.csv,.json,.xlsx"
                   className="hidden"
                   onChange={(e) => {
                     if (e.target.files && e.target.files[0]) {
@@ -136,35 +203,66 @@ export function CasUploadModal({
                     }
                   }}
                 />
-                <svg
-                  className="h-10 w-10 text-slate-400 mb-2"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={1.5}
-                    d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                  />
-                </svg>
-                {file ? (
-                  <div>
-                    <p className="text-sm font-medium text-slate-900">{file.name}</p>
-                    <p className="text-xs text-slate-500">
-                      {(file.size / 1024).toFixed(1)} KB · Click or drag another file to replace
+
+                {previewUrl ? (
+                  <div className="space-y-2">
+                    <img
+                      src={previewUrl}
+                      alt="CAS Preview"
+                      className="max-h-48 max-w-full rounded border border-slate-200 object-contain mx-auto shadow-sm"
+                    />
+                    <p className="text-xs font-semibold text-slate-800">{file?.name}</p>
+                    <p className="text-[11px] text-slate-500">
+                      CAS Image Statement · Click or drop another image to replace
                     </p>
                   </div>
                 ) : (
-                  <div>
-                    <p className="text-sm font-medium text-slate-700">
-                      Click to browse or drag and drop CAS file
-                    </p>
-                    <p className="text-xs text-slate-500 mt-1">Supports CSV or JSON format</p>
-                  </div>
+                  <>
+                    <svg
+                      className="h-10 w-10 text-slate-400 mb-2"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={1.5}
+                        d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
+                      />
+                    </svg>
+                    {file ? (
+                      <div>
+                        <p className="text-sm font-medium text-slate-900">{file.name}</p>
+                        <p className="text-xs text-slate-500">
+                          {(file.size / 1024).toFixed(1)} KB · Click or drag another file to replace
+                        </p>
+                      </div>
+                    ) : (
+                      <div>
+                        <p className="text-sm font-medium text-slate-700">
+                          Click to browse or drag and drop CAS statement
+                        </p>
+                        <p className="text-xs text-slate-500 mt-1">
+                          Supports CAS Images (PNG, JPG, WEBP), PDF, CSV, or JSON
+                        </p>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
+
+              {isImageFile && (
+                <div className="rounded-md bg-indigo-50/60 p-3 border border-indigo-100 flex items-start gap-2">
+                  <span className="text-indigo-600 text-sm font-bold">ℹ</span>
+                  <div className="text-xs text-indigo-900">
+                    <p className="font-semibold">CAS Image & Document Extraction</p>
+                    <p className="text-indigo-700 mt-0.5">
+                      The parser extracts AMC names, folio numbers, units, NAV, and market values, then normalizes the portfolio into standard equity, debt, and hybrid asset classes.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="flex justify-end gap-3 pt-2">
                 <Button variant="ghost" onClick={onClose} disabled={uploading}>
@@ -173,10 +271,10 @@ export function CasUploadModal({
                 <Button
                   variant="primary"
                   onClick={handleUpload}
-                  disabled={!file || uploading}
+                  disabled={!file || !selectedInvestorId || uploading}
                   loading={uploading}
                 >
-                  {uploading ? "Ingesting..." : "Upload & Ingest"}
+                  {uploading ? (isImageFile ? "Extracting & Ingesting..." : "Ingesting...") : "Extract & Ingest CAS"}
                 </Button>
               </div>
             </>
@@ -184,22 +282,22 @@ export function CasUploadModal({
             <div className="space-y-4">
               <div className="rounded-md bg-slate-50 p-4 border border-slate-200">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-slate-900">Ingestion Result</span>
+                  <span className="text-sm font-medium text-slate-900">Extraction & Ingestion Result</span>
                   <Badge tone={result.error_rows === 0 ? "positive" : "critical"}>
                     {result.status.toUpperCase()}
                   </Badge>
                 </div>
                 <div className="grid grid-cols-3 gap-2 mt-3 text-center">
                   <div className="rounded bg-white p-2 border border-slate-100">
-                    <p className="text-xs text-slate-500">Total Rows</p>
+                    <p className="text-xs text-slate-500">Extracted Holdings</p>
                     <p className="text-base font-semibold text-slate-900">{result.total_rows}</p>
                   </div>
                   <div className="rounded bg-white p-2 border border-slate-100">
-                    <p className="text-xs text-emerald-600">Valid Rows</p>
+                    <p className="text-xs text-emerald-600">Normalized Rows</p>
                     <p className="text-base font-semibold text-emerald-700">{result.valid_rows}</p>
                   </div>
                   <div className="rounded bg-white p-2 border border-slate-100">
-                    <p className="text-xs text-red-600">Error Rows</p>
+                    <p className="text-xs text-red-600">Errors</p>
                     <p className="text-base font-semibold text-red-700">{result.error_rows}</p>
                   </div>
                 </div>
@@ -226,7 +324,7 @@ export function CasUploadModal({
                   loading={analysing}
                   disabled={analysing}
                 >
-                  {analysing ? "Re-analysing..." : "Trigger Re-Analysis & View"}
+                  {analysing ? "Re-analysing..." : "Trigger Re-Analysis & Update Queue"}
                 </Button>
               </div>
             </div>

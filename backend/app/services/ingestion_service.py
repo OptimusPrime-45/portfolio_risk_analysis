@@ -19,6 +19,7 @@ from app.models.instrument import Instrument
 from app.models.investor import Investor
 from app.models.portfolio import Holding, Portfolio, PortfolioSnapshot
 from app.models.user import User
+from app.services.cas_image_parser import CasImageParser
 
 
 class IngestionService:
@@ -411,6 +412,11 @@ class IngestionService:
             "csv": "csv",
             "json": "json",
             "xlsx": "xlsx",
+            "png": "image",
+            "jpg": "image",
+            "jpeg": "image",
+            "webp": "image",
+            "pdf": "image",
         }
 
         file_type = supported_types.get(
@@ -420,7 +426,7 @@ class IngestionService:
         if file_type is None:
             raise ValueError(
                 "Unsupported file type. "
-                "Only CSV, JSON and XLSX files are supported."
+                "Only CAS Statements (.png, .jpg, .jpeg, .webp, .pdf, .csv, .json, .xlsx) are supported."
             )
 
         return file_type
@@ -435,10 +441,17 @@ class IngestionService:
         file_type: str,
     ) -> List[Dict[str, Any]]:
         """
-        Parse CSV, JSON or XLSX into normalized dictionaries.
+        Parse CAS Image, CSV, JSON or XLSX into normalized dictionaries.
         """
 
         rows: List[Dict[str, Any]] = []
+
+        # --------------------------------------------------------
+        # CAS Image / Statement Document
+        # --------------------------------------------------------
+
+        if file_type == "image":
+            return CasImageParser.parse_image_content(content, "cas_statement")
 
         # --------------------------------------------------------
         # CSV
