@@ -58,6 +58,12 @@ class TriageQueueItem(BaseModel):
     is_ranked: bool = True
     unranked_reason: Optional[str] = None
 
+    #: A plain-language explanation of why this client is at their position:
+    #: derived from the highest-priority open insight on their latest run.
+    #: Absent when the client has no open insights (e.g. goal projection risk
+    #: with no threshold breach), or when they are not assessed at all.
+    ranking_reason: Optional[str] = None
+
 
 class TriageQueueResponse(BaseModel):
     """

@@ -71,6 +71,13 @@ export interface TriageQueueItem {
    */
   is_ranked: boolean;
   unranked_reason: string | null;
+
+  /**
+   * A plain-language PS-03 explanation of why this client is at their position:
+   * goal probability context + the highest-priority open insight driving the risk.
+   * Null when there are no open insights and no projection context.
+   */
+  ranking_reason: string | null;
 }
 
 /** app/schemas/triage.py :: TriageQueueResponse */
@@ -762,7 +769,83 @@ export interface PortfolioEditResponse {
   summary?: any;
 }
 
+// ---------------------------------------------------------------------------
+// Model portfolio mapping
+// app/schemas/model_portfolio_mapping.py
+// ---------------------------------------------------------------------------
 
+/** Minimal model portfolio summary embedded in mapping responses. */
+export interface ModelPortfolioSummary {
+  id: string;
+  name: string;
+  risk_category: string;
+  description: string | null;
+  version: number;
+  is_active: boolean;
+}
+
+/** The investor attributes used to derive the recommendation. */
+export interface MappingReasoningInputs {
+  risk_category: string;
+  investment_objective: string | null;
+  investment_horizon_years: number | null;
+  segment: string | null;
+}
+
+/**
+ * app/schemas/model_portfolio_mapping.py :: MappingRecommendationResponse
+ *
+ * Returned by GET /investors/{id}/model-portfolio/recommendation.
+ * Read-only — never writes to the DB.
+ */
+export interface MappingRecommendation {
+  investor_id: string;
+  recommended_model: ModelPortfolioSummary | null;
+  reasoning_inputs: MappingReasoningInputs;
+  reason_text: string;
+  cannot_determine: boolean;
+  current_model_portfolio_id: string | null;
+  differs_from_current: boolean | null;
+}
+
+/**
+ * app/schemas/model_portfolio_mapping.py :: AllocationFitLineItem
+ *
+ * One asset-class row from GET /investors/{id}/model-portfolio/fit.
+ * status: "within_band" | "above_band" | "below_band"
+ */
+export interface AllocationFitLineItem {
+  asset_class: string;
+  /** Decimal string (e.g. "68.00") */
+  current_pct: string;
+  min_pct: string;
+  target_pct: string;
+  max_pct: string;
+  /** Signed: positive = above target, negative = below. */
+  deviation_from_target_pp: string;
+  status: "within_band" | "above_band" | "below_band";
+  explanation_text: string;
+}
+
+export interface FitSummary {
+  status: "within_band" | "needs_review";
+  mismatch_count: number;
+  within_count: number;
+  total_allocations: number;
+}
+
+/**
+ * app/schemas/model_portfolio_mapping.py :: AllocationFitResponse
+ *
+ * Returned by GET /investors/{id}/model-portfolio/fit.
+ */
+export interface AllocationFitResponse {
+  investor_id: string;
+  model_portfolio: ModelPortfolioSummary;
+  portfolio_snapshot_id: string | null;
+  fit_summary: FitSummary;
+  allocations: AllocationFitLineItem[];
+  summary_text: string;
 
 // ---------------------------------------------------------------------------
 // Bonus Features
