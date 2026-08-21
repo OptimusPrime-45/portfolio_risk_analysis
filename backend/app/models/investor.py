@@ -124,3 +124,9 @@ class Investor(Base):
         back_populates="investor",
         cascade="all, delete-orphan",
     )
+
+    goals = relationship(
+        "Goal",
+        back_populates="investor",
+        cascade="all, delete-orphan",
+    )

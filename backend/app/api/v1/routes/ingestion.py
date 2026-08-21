@@ -27,7 +27,7 @@ router = APIRouter(tags=["Ingestion"])
 async def upload_cas_portfolio(
     file: UploadFile = File(...),
     investor: Investor = Depends(require_investor_access),
-    current_user: User = Depends(require_role(["advisor", "admin"])),
+    current_user: User = Depends(require_role(["advisor", "admin", "investor"])),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -40,6 +40,20 @@ async def upload_cas_portfolio(
         file=file,
         current_user=current_user,
     )
+
+    if snapshot and job.status in {"success", "partial"}:
+        try:
+            from app.services.analysis_service import AnalysisService
+            analysis_service = AnalysisService(db)
+            advisor_id_str = str(investor.advisor_id) if investor and investor.advisor_id else str(current_user.id)
+            await analysis_service.run_analysis(
+                portfolio_id=str(snapshot.portfolio_id),
+                advisor_id=advisor_id_str,
+                trigger_type="cas_upload",
+            )
+        except Exception:
+            # If analysis fails, snapshot and ingestion job are still persisted
+            pass
 
     return IngestionUploadResponse(
         job_id=job.id,

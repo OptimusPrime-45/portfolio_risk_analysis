@@ -378,8 +378,9 @@ class InvestorService:
         """
         Partially update an investor.
 
-        Only fields explicitly supplied in the request
-        are modified.
+        Only fields explicitly supplied in the request are modified.
+        If risk category, model portfolio, or horizon changes, automatically
+        triggers re-analysis for the primary portfolio.
         """
 
         update_dict = data.model_dump(
@@ -391,10 +392,34 @@ class InvestorService:
 
         try:
             await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Integrity error: please check that model_portfolio_id or email is valid and unique.",
+            )
         except Exception:
             await db.rollback()
             raise
 
         await db.refresh(investor)
+
+        # If risk profile, model portfolio or investment horizon changed, re-analyse primary portfolio
+        if any(k in update_dict for k in ("risk_category", "model_portfolio_id", "investment_horizon_years")):
+            try:
+                from app.services.analysis_service import AnalysisService
+                port_stmt = select(Portfolio).where(Portfolio.investor_id == investor.id, Portfolio.is_primary.is_(True))
+                port_res = await db.execute(port_stmt)
+                primary_port = port_res.scalar_one_or_none()
+                if primary_port:
+                    analysis_service = AnalysisService(db)
+                    await analysis_service.run_analysis(
+                        portfolio_id=str(primary_port.id),
+                        advisor_id=str(investor.advisor_id),
+                        trigger_type="investor_profile_update",
+                    )
+            except Exception:
+                # Analysis failure should not roll back the profile update
+                pass
 
         return investor

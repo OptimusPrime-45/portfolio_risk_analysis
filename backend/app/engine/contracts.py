@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from datetime import date
 from enum import Enum
 
@@ -110,3 +110,145 @@ class RuleFinding:
     
     # The raw evidence dictionary used for explainability templates
     evidence: Dict[str, Any] = field(default_factory=dict)
+
+
+# --- Goal / Scenario Contracts (TICKET-1) ---
+
+
+@dataclass(frozen=True)
+class GoalContext:
+    """
+    Read-only representation of what an investor is trying to achieve.
+
+    All monetary values are Decimal and NOMINAL - inflation is deliberately not
+    modelled in the MVP (the advisor sets a nominal target).
+    """
+    goal_id: str
+    investor_id: str
+    goal_type: str                  # retirement | house | education | wealth
+    target_amount: Decimal          # nominal rupee target
+    target_date: date
+    horizon_years: int              # whole years from as_of_date to target_date
+    annual_contribution: Decimal = Decimal("0")  # applied at END of each year
+    priority: int = 1               # 1 = primary; MVP ranks on the primary goal only
+
+
+@dataclass(frozen=True)
+class CapitalMarketAssumptions:
+    """
+    Admin-governed, versioned inputs the scenario engine reasons from.
+
+    Every projection carries the id/version of the set that produced it, so any
+    number on screen can be traced back to the assumptions behind it.
+
+    expected_returns / volatilities are keyed by asset class and expressed as
+    PERCENTAGE POINTS (e.g. Decimal("11.0") == 11% p.a.), consistent with the
+    threshold convention used throughout the rules engine (Readme S16).
+    correlations is keyed by an (asset_class_a, asset_class_b) tuple.
+    """
+    assumption_set_id: str
+    version: int
+    expected_returns: Dict[str, Decimal]
+    volatilities: Dict[str, Decimal]
+    correlations: Dict[Tuple[str, str], Decimal]
+    concentration_k: Decimal = Decimal("0.5")
+
+    def correlation(self, a: str, b: str) -> Decimal:
+        """
+        Order-insensitive correlation lookup.
+
+        Stored one direction, readable both ways; a missing pair is an explicit
+        error rather than a silent zero, because a silent zero would understate
+        portfolio risk - the worst possible direction to be wrong in.
+        """
+        if a == b:
+            return Decimal("1")
+        if (a, b) in self.correlations:
+            return self.correlations[(a, b)]
+        if (b, a) in self.correlations:
+            return self.correlations[(b, a)]
+        raise KeyError(
+            f"No correlation defined for asset class pair ('{a}', '{b}') in "
+            f"assumption set {self.assumption_set_id} v{self.version}."
+        )
+
+
+@dataclass(frozen=True)
+class MoveLeg:
+    """One side of a candidate move: money leaving or entering a position."""
+    holding_id: str
+    name: str
+    asset_class: str
+    amount: Decimal                 # always positive; direction is implied by the list it sits in
+    sector: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class CandidateMove:
+    """
+    A concrete, priceable action derived from a rule finding.
+
+    Rules find the PROBLEM; the model portfolio defines the DESTINATION. A
+    finding says "financials are 42%, Rs.2.4L excess" but says nothing about
+    where that money goes - and the destination entirely determines the change
+    in goal probability.
+
+    Two families:
+      * intra-class  - sell the concentrated position, buy other holdings in the
+                       SAME asset class. Asset-class weights are unchanged, so
+                       the effect comes purely from reduced concentration.
+      * cross-class  - sell from one asset class, buy into classes that are
+                       underweight against the model. Asset-class weights change.
+    """
+    move_id: str
+    source_rule_code: str
+    dimension: DimensionType
+    dimension_value: str
+    amount: Decimal
+    sells: List[MoveLeg]
+    buys: List[MoveLeg]
+    kind: str                       # "intra_class" | "cross_class"
+    rationale: str
+
+
+@dataclass
+class MovePricing:
+    """
+    What a candidate move is worth, and whether it may be recommended at all.
+
+    `eligible` is NOT a function of delta_probability. A mean-preserving
+    INCREASE in volatility raises P(goal) whenever the target sits above the
+    median outcome - i.e. for exactly the clients who are furthest behind. Left
+    unguarded, ranking on raw delta-P would recommend MORE concentration to the
+    people who can least afford it. So a move that raises volatility is never
+    eligible, however good its delta looks.
+    """
+    move: CandidateMove
+    probability_before: Decimal
+    probability_after: Decimal
+    delta_probability: Decimal
+    volatility_before: Decimal
+    volatility_after: Decimal
+    concentration_before: Decimal
+    concentration_after: Decimal
+    eligible: bool
+    ineligible_reason: Optional[str] = None
+
+
+@dataclass
+class GoalProjection:
+    """
+    The scenario engine's output for one (portfolio, goal, assumption set).
+
+    probability is a fraction in [0, 1] quantised to 4dp; the wealth percentiles
+    are rupee amounts quantised to 2dp.
+    """
+    probability: Decimal
+    median: Decimal
+    p5: Decimal
+    p95: Decimal
+    method: str                     # "analytic" | "monte_carlo"
+    seed: int
+    assumption_set_id: str
+    n_paths: Optional[int] = None   # None for the analytic path
+    expected_terminal_wealth: Optional[Decimal] = None

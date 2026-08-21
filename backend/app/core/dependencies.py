@@ -98,7 +98,45 @@ def require_role(allowed_roles: list[str]):
 
 require_admin = require_role(["admin"])
 require_advisor = require_role(["advisor"])
+require_investor = require_role(["investor"])
 require_any_role = require_role(["admin", "advisor"])
+require_any_user_role = require_role(["admin", "advisor", "investor"])
+
+
+async def get_current_investor(
+    current_user: Annotated[
+        User,
+        Depends(get_current_user),
+    ],
+    db: Annotated[
+        AsyncSession,
+        Depends(get_db),
+    ],
+) -> Investor:
+    """
+    Resolve the Investor profile belonging to the current user (by email).
+    """
+    if current_user.role != "investor":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Operation requires investor role",
+        )
+
+    stmt = select(Investor).where(
+        Investor.email == current_user.email,
+        Investor.is_active.is_(True),
+    )
+    result = await db.execute(stmt)
+    investor = result.scalar_one_or_none()
+
+    if investor is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No active investor profile linked to this user account",
+        )
+
+    return investor
+
 
 
 async def require_investor_access(
@@ -112,7 +150,7 @@ async def require_investor_access(
         Depends(get_db),
     ],
 ) -> Investor:
-    if current_user.role not in {"admin", "advisor"}:
+    if current_user.role not in {"admin", "advisor", "investor"}:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Operation not permitted for this role",
@@ -132,8 +170,16 @@ async def require_investor_access(
             detail="Investor not found",
         )
 
+    # Investor can only access their own linked profile.
+    if current_user.role == "investor":
+        if investor.email != current_user.email:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied: you can only access your own investor profile",
+            )
+
     # Advisor can only access investors in their assigned book.
-    if (
+    elif (
         current_user.role == "advisor"
         and investor.advisor_id != current_user.id
     ):

@@ -192,31 +192,34 @@ class InsightRepository:
 
     async def get_action_queue(
         self,
-        advisor_id: uuid.UUID,
+        advisor_id: Optional[uuid.UUID] = None,
         severity: Optional[str] = None,
         insight_type: Optional[str] = None,
         limit: int = 50,
         skip: int = 0,
     ) -> Sequence[Tuple[Insight, Investor]]:
         """
-        Queries cross-client prioritised action queue for an advisor.
+        Queries cross-client prioritised action queue for an advisor or firm-wide for admin.
         Selects open insights across the advisor's book, filtering out currently snoozed items.
         Ordered by Severity (Critical > High > Medium > Low), priority_score DESC, affected_amount DESC.
         """
         now_utc = datetime.now(timezone.utc)
 
-        # Include insights that are 'open' or 'acknowledged' (excluding dismissed or actively snoozed)
+        conditions = [
+            Insight.status.in_(["open", "acknowledged"]),
+            or_(
+                Insight.snoozed_until.is_(None),
+                Insight.snoozed_until <= now_utc,
+            ),
+        ]
+
+        if advisor_id is not None:
+            conditions.append(Investor.advisor_id == advisor_id)
+
         stmt = (
             select(Insight, Investor)
             .join(Investor, Insight.investor_id == Investor.id)
-            .where(
-                Investor.advisor_id == advisor_id,
-                Insight.status.in_(["open", "acknowledged"]),
-                or_(
-                    Insight.snoozed_until.is_(None),
-                    Insight.snoozed_until <= now_utc,
-                ),
-            )
+            .where(*conditions)
         )
 
         if severity:
