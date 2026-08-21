@@ -19,6 +19,7 @@ from app.models.instrument import Instrument
 from app.models.investor import Investor
 from app.models.portfolio import Holding, Portfolio, PortfolioSnapshot
 from app.models.user import User
+from app.services.analysis_service import AnalysisService
 from app.services.cas_image_parser import CasImageParser
 
 
@@ -387,6 +388,20 @@ class IngestionService:
             raise
 
         await db.refresh(job)
+
+        # --------------------------------------------------------
+        # 13. Auto-trigger portfolio analysis
+        # --------------------------------------------------------
+        try:
+            analysis_service = AnalysisService(db)
+            await analysis_service.run_analysis(
+                portfolio_id=str(portfolio.id),
+                advisor_id=str(investor.advisor_id or current_user.id),
+                trigger_type="cas_upload",
+            )
+        except Exception:
+            # Non-fatal if analysis fails, snapshot and ingestion job still succeed
+            pass
 
         return job, snapshot
 

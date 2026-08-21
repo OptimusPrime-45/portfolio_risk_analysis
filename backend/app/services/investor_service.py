@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 from decimal import Decimal
 from typing import List, Optional
 
@@ -7,7 +8,10 @@ from sqlalchemy import desc, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.security import hash_password
 from app.models.analysis import AnalysisRun
+from app.models.config import ModelPortfolio
+from app.models.goal import Goal
 from app.models.investor import Investor
 from app.models.portfolio import Portfolio, PortfolioSnapshot
 from app.models.user import User
@@ -157,6 +161,23 @@ class InvestorService:
             )
 
         # ---------------------------------------------------------
+        # Resolve Model Portfolio
+        # ---------------------------------------------------------
+        model_portfolio_id = data.model_portfolio_id
+        if model_portfolio_id is None:
+            model_stmt = (
+                select(ModelPortfolio.id)
+                .where(
+                    ModelPortfolio.risk_category == data.risk_category,
+                    ModelPortfolio.is_active.is_(True),
+                )
+                .order_by(desc(ModelPortfolio.version))
+                .limit(1)
+            )
+            model_res = await db.execute(model_stmt)
+            model_portfolio_id = model_res.scalar_one_or_none()
+
+        # ---------------------------------------------------------
         # Create investor
         # ---------------------------------------------------------
 
@@ -170,15 +191,15 @@ class InvestorService:
             risk_category=data.risk_category,
             investment_objective=data.investment_objective,
             segment=data.segment,
-            model_portfolio_id=data.model_portfolio_id,
-            investment_horizon_years=data.investment_horizon_years,
-            kyc_status=data.kyc_status,
+            model_portfolio_id=model_portfolio_id,
+            investment_horizon_years=data.investment_horizon_years or 10,
+            kyc_status=data.kyc_status or "verified",
         )
 
         db.add(investor)
 
         # Flush so investor.id is generated before
-        # creating the related portfolio.
+        # creating the related portfolio and goal.
         try:
             await db.flush()
         except IntegrityError:
@@ -201,6 +222,46 @@ class InvestorService:
         )
 
         db.add(primary_portfolio)
+
+        # ---------------------------------------------------------
+        # Initialize primary financial goal for simulation & triage
+        # ---------------------------------------------------------
+        target_years = data.investment_horizon_years or 10
+        target_date = date(date.today().year + target_years, 8, 21)
+        primary_goal = Goal(
+            investor_id=investor.id,
+            name="Retirement corpus",
+            goal_type="retirement",
+            target_amount=Decimal("3500000.00"),
+            target_date=target_date,
+            annual_contribution=Decimal("180000.00"),
+            priority=1,
+            is_active=True,
+            created_by=current_user.id,
+        )
+        db.add(primary_goal)
+
+        # ---------------------------------------------------------
+        # Create / sync login User account for the investor
+        # ---------------------------------------------------------
+        if data.email:
+            user_stmt = select(User).where(User.email == data.email)
+            user_res = await db.execute(user_stmt)
+            existing_user = user_res.scalar_one_or_none()
+
+            if existing_user is None:
+                login_user = User(
+                    email=data.email,
+                    password_hash=hash_password(data.password or "password123"),
+                    full_name=data.full_name,
+                    role="investor",
+                    phone=data.phone,
+                    is_active=True,
+                )
+                db.add(login_user)
+            elif data.password:
+                existing_user.password_hash = hash_password(data.password)
+                existing_user.full_name = data.full_name
 
         # ---------------------------------------------------------
         # Commit both investor + primary portfolio atomically

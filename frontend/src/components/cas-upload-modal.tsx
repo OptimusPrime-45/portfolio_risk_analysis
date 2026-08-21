@@ -20,9 +20,19 @@ export function CasUploadModal({
   onClose,
   onSuccess,
 }: CasUploadModalProps) {
+  const [tab, setTab] = useState<"existing" | "new">(initialInvestorId ? "existing" : "new");
   const [selectedInvestorId, setSelectedInvestorId] = useState<string>(initialInvestorId || "");
   const [investors, setInvestors] = useState<Investor[]>([]);
   const [loadingInvestors, setLoadingInvestors] = useState(false);
+
+  // New Investor Form State
+  const [newFullName, setNewFullName] = useState("Abhish Avarti");
+  const [newClientCode, setNewClientCode] = useState("INV-ABHISH-01");
+  const [newEmail, setNewEmail] = useState("abhish@example.com");
+  const [newPassword, setNewPassword] = useState("password123");
+  const [newRiskCategory, setNewRiskCategory] = useState("moderate");
+  const [newSegment, setNewSegment] = useState("affluent");
+  const [newHorizon, setNewHorizon] = useState("10");
 
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -31,11 +41,19 @@ export function CasUploadModal({
   const [analysing, setAnalysing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<IngestionUploadResponse | null>(null);
+  const [createdInvestorInfo, setCreatedInvestorInfo] = useState<{
+    name: string;
+    email: string;
+    clientCode: string;
+    password?: string;
+  } | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (initialInvestorId) {
       setSelectedInvestorId(initialInvestorId);
+      setTab("existing");
     } else if (isOpen) {
       setLoadingInvestors(true);
       api
@@ -52,7 +70,7 @@ export function CasUploadModal({
   }, [initialInvestorId, isOpen]);
 
   useEffect(() => {
-    if (file && file.type.startsWith("image/")) {
+    if (file && (file.type.startsWith("image/") || file.name.match(/\.(png|jpg|jpeg|webp)$/i))) {
       const url = URL.createObjectURL(file);
       setPreviewUrl(url);
       return () => URL.revokeObjectURL(url);
@@ -98,17 +116,54 @@ export function CasUploadModal({
   };
 
   const handleUpload = async () => {
-    if (!file || !selectedInvestorId) {
-      setError("Please select a client and choose a CAS statement to upload.");
+    if (!file) {
+      setError("Please select a CAS statement file to upload.");
       return;
     }
+
     setUploading(true);
     setError(null);
+
     try {
-      const resp = await api.uploadCas(selectedInvestorId, file);
+      let targetInvestorId = selectedInvestorId;
+
+      // Mode: Onboard New Investor
+      if (tab === "new" && !initialInvestorId) {
+        if (!newFullName || !newClientCode || !newEmail) {
+          throw new Error("Full name, client code, and email are required to onboard an investor.");
+        }
+
+        const created = await api.createInvestor({
+          client_code: newClientCode.trim().toUpperCase(),
+          full_name: newFullName.trim(),
+          email: newEmail.trim().toLowerCase(),
+          password: newPassword.trim() || "password123",
+          age_band: "35-45",
+          risk_category: newRiskCategory,
+          investment_objective: "growth",
+          segment: newSegment,
+          investment_horizon_years: Number(newHorizon) || 10,
+          kyc_status: "verified",
+        });
+
+        targetInvestorId = created.id;
+        setCreatedInvestorInfo({
+          name: created.full_name,
+          email: created.email || newEmail,
+          clientCode: created.client_code,
+          password: newPassword.trim() || "password123",
+        });
+      }
+
+      if (!targetInvestorId) {
+        throw new Error("Target investor could not be identified.");
+      }
+
+      // Ingest CAS statement
+      const resp = await api.uploadCas(targetInvestorId, file);
       setResult(resp);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Upload failed.");
+      setError(err instanceof Error ? err.message : "Upload & ingestion failed.");
     } finally {
       setUploading(false);
     }
@@ -118,6 +173,7 @@ export function CasUploadModal({
     setAnalysing(true);
     setError(null);
     try {
+      await api.runBatchAnalysis("my_book");
       if (onSuccess) onSuccess();
       onClose();
     } catch (err: unknown) {
@@ -131,17 +187,20 @@ export function CasUploadModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-      <div className="w-full max-w-xl rounded-lg bg-white shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+      <div className="w-full max-w-2xl rounded-xl bg-white shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        {/* Modal Header */}
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 bg-slate-50/50">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Upload CAS Portfolio Statement</h2>
+            <h2 className="text-base font-semibold text-slate-900">
+              CAS Statement Ingestion &amp; Onboarding
+            </h2>
             <p className="text-xs text-slate-500">
-              {initialInvestorId ? `Client: ${displayName}` : "Extract & normalize mutual fund holdings from CAS statement"}
+              Extract mutual fund holdings, normalize asset taxonomy, and activate investor login.
             </p>
           </div>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 text-lg font-bold"
+            className="text-slate-400 hover:text-slate-600 text-lg font-bold p-1"
           >
             ✕
           </button>
@@ -154,31 +213,147 @@ export function CasUploadModal({
             </div>
           )}
 
-          {!initialInvestorId && (
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Select Client / Investor *
-              </label>
-              {loadingInvestors ? (
-                <p className="text-xs text-slate-500">Loading client book...</p>
-              ) : (
-                <select
-                  value={selectedInvestorId}
-                  onChange={(e) => setSelectedInvestorId(e.target.value)}
-                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs shadow-sm focus:border-slate-900"
-                >
-                  {investors.map((inv) => (
-                    <option key={inv.id} value={inv.id}>
-                      {inv.full_name} ({inv.client_code}) - {inv.risk_category}
-                    </option>
-                  ))}
-                </select>
-              )}
+          {!initialInvestorId && !result && (
+            <div className="flex rounded-lg bg-slate-100 p-1 mb-2">
+              <button
+                type="button"
+                onClick={() => setTab("new")}
+                className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition-all ${
+                  tab === "new"
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                + Onboard New Investor from CAS
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("existing")}
+                className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition-all ${
+                  tab === "existing"
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                Existing Client Update
+              </button>
             </div>
           )}
 
           {!result ? (
             <>
+              {/* Form: New Investor Profile */}
+              {tab === "new" && !initialInvestorId && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-4 space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                    Investor Profile &amp; Login Setup
+                  </p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Full Name *
+                      </label>
+                      <input
+                        type="text"
+                        value={newFullName}
+                        onChange={(e) => setNewFullName(e.target.value)}
+                        placeholder="e.g. Abhish Avarti"
+                        className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs shadow-xs focus:border-slate-900 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Client Code *
+                      </label>
+                      <input
+                        type="text"
+                        value={newClientCode}
+                        onChange={(e) => setNewClientCode(e.target.value)}
+                        placeholder="e.g. INV-ABHISH-01"
+                        className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs shadow-xs uppercase font-mono focus:border-slate-900 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Email Address (Investor Login) *
+                      </label>
+                      <input
+                        type="email"
+                        value={newEmail}
+                        onChange={(e) => setNewEmail(e.target.value)}
+                        placeholder="e.g. abhish@example.com"
+                        className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs shadow-xs focus:border-slate-900 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Investor Login Password *
+                      </label>
+                      <input
+                        type="text"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="e.g. password123"
+                        className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-mono shadow-xs focus:border-slate-900 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Risk Category
+                      </label>
+                      <select
+                        value={newRiskCategory}
+                        onChange={(e) => setNewRiskCategory(e.target.value)}
+                        className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs shadow-xs capitalize focus:border-slate-900 focus:outline-none"
+                      >
+                        <option value="conservative">Conservative</option>
+                        <option value="moderate">Moderate</option>
+                        <option value="aggressive">Aggressive</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Client Segment
+                      </label>
+                      <select
+                        value={newSegment}
+                        onChange={(e) => setNewSegment(e.target.value)}
+                        className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs shadow-xs capitalize focus:border-slate-900 focus:outline-none"
+                      >
+                        <option value="retail">Retail</option>
+                        <option value="affluent">Affluent</option>
+                        <option value="HNI">HNI</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Form: Select Existing Investor */}
+              {tab === "existing" && !initialInvestorId && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Select Client / Investor *
+                  </label>
+                  {loadingInvestors ? (
+                    <p className="text-xs text-slate-500">Loading client book...</p>
+                  ) : (
+                    <select
+                      value={selectedInvestorId}
+                      onChange={(e) => setSelectedInvestorId(e.target.value)}
+                      className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs shadow-xs focus:border-slate-900 focus:outline-none"
+                    >
+                      {investors.map((inv) => (
+                        <option key={inv.id} value={inv.id}>
+                          {inv.full_name} ({inv.client_code}) - {inv.risk_category}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
+
+              {/* File Dropzone */}
               <div
                 onDragEnter={handleDrag}
                 onDragLeave={handleDrag}
@@ -208,11 +383,11 @@ export function CasUploadModal({
                     <img
                       src={previewUrl}
                       alt="CAS Preview"
-                      className="max-h-48 max-w-full rounded border border-slate-200 object-contain mx-auto shadow-sm"
+                      className="max-h-48 max-w-full rounded-md border border-slate-200 object-contain mx-auto shadow-xs"
                     />
                     <p className="text-xs font-semibold text-slate-800">{file?.name}</p>
                     <p className="text-[11px] text-slate-500">
-                      CAS Image Statement · Click or drop another image to replace
+                      CAS Image Statement · Click or drop another file to replace
                     </p>
                   </div>
                 ) : (
@@ -243,7 +418,7 @@ export function CasUploadModal({
                           Click to browse or drag and drop CAS statement
                         </p>
                         <p className="text-xs text-slate-500 mt-1">
-                          Supports CAS Images (PNG, JPG, WEBP), PDF, CSV, or JSON
+                          Supports CAMS/KFintech CAS Images (PNG, JPG), PDF, CSV, or JSON
                         </p>
                       </div>
                     )}
@@ -255,7 +430,7 @@ export function CasUploadModal({
                 <div className="rounded-md bg-indigo-50/60 p-3 border border-indigo-100 flex items-start gap-2">
                   <span className="text-indigo-600 text-sm font-bold">ℹ</span>
                   <div className="text-xs text-indigo-900">
-                    <p className="font-semibold">CAS Image & Document Extraction</p>
+                    <p className="font-semibold">CAS Extraction &amp; Taxonomy Normalization</p>
                     <p className="text-indigo-700 mt-0.5">
                       The parser extracts AMC names, folio numbers, units, NAV, and market values, then normalizes the portfolio into standard equity, debt, and hybrid asset classes.
                     </p>
@@ -270,40 +445,77 @@ export function CasUploadModal({
                 <Button
                   variant="primary"
                   onClick={handleUpload}
-                  disabled={!file || !selectedInvestorId || uploading}
+                  disabled={!file || uploading}
                   loading={uploading}
                 >
-                  {uploading ? (isImageFile ? "Extracting & Ingesting..." : "Ingesting...") : "Extract & Ingest CAS"}
+                  {uploading
+                    ? isImageFile
+                      ? "Extracting & Ingesting..."
+                      : "Ingesting..."
+                    : tab === "new"
+                    ? "Onboard & Ingest CAS"
+                    : "Extract & Ingest CAS"}
                 </Button>
               </div>
             </>
           ) : (
+            /* Ingestion Results & Account Credentials View */
             <div className="space-y-4">
-              <div className="rounded-md bg-slate-50 p-4 border border-slate-200">
+              <div className="rounded-lg bg-slate-50 p-4 border border-slate-200">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-slate-900">Extraction & Ingestion Result</span>
+                  <span className="text-sm font-semibold text-slate-900">
+                    Extraction &amp; Ingestion Summary
+                  </span>
                   <Badge tone={result.error_rows === 0 ? "positive" : "critical"}>
                     {result.status.toUpperCase()}
                   </Badge>
                 </div>
                 <div className="grid grid-cols-3 gap-2 mt-3 text-center">
-                  <div className="rounded bg-white p-2 border border-slate-100">
-                    <p className="text-xs text-slate-500">Extracted Holdings</p>
-                    <p className="text-base font-semibold text-slate-900">{result.total_rows}</p>
+                  <div className="rounded bg-white p-2.5 border border-slate-100 shadow-2xs">
+                    <p className="text-xs text-slate-500">Holdings Extracted</p>
+                    <p className="text-base font-bold text-slate-900">{result.total_rows}</p>
                   </div>
-                  <div className="rounded bg-white p-2 border border-slate-100">
-                    <p className="text-xs text-emerald-600">Normalized Rows</p>
-                    <p className="text-base font-semibold text-emerald-700">{result.valid_rows}</p>
+                  <div className="rounded bg-white p-2.5 border border-slate-100 shadow-2xs">
+                    <p className="text-xs text-emerald-600">Normalized Holdings</p>
+                    <p className="text-base font-bold text-emerald-700">{result.valid_rows}</p>
                   </div>
-                  <div className="rounded bg-white p-2 border border-slate-100">
+                  <div className="rounded bg-white p-2.5 border border-slate-100 shadow-2xs">
                     <p className="text-xs text-red-600">Errors</p>
-                    <p className="text-base font-semibold text-red-700">{result.error_rows}</p>
+                    <p className="text-base font-bold text-red-700">{result.error_rows}</p>
                   </div>
                 </div>
               </div>
 
+              {/* Login Credentials Card for Newly Onboarded Investor */}
+              {createdInvestorInfo && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-4 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
+                      ✓
+                    </span>
+                    <p className="text-xs font-semibold text-emerald-900">
+                      Investor Account Activated
+                    </p>
+                  </div>
+                  <p className="text-xs text-emerald-800">
+                    The investor can now sign in at the Investor Portal using these credentials:
+                  </p>
+                  <div className="rounded-md bg-white p-3 border border-emerald-100 text-xs space-y-1 font-mono">
+                    <p className="text-slate-800">
+                      <strong className="font-sans font-semibold text-slate-600">Investor:</strong> {createdInvestorInfo.name} ({createdInvestorInfo.clientCode})
+                    </p>
+                    <p className="text-slate-800">
+                      <strong className="font-sans font-semibold text-slate-600">Email:</strong> {createdInvestorInfo.email}
+                    </p>
+                    <p className="text-slate-800">
+                      <strong className="font-sans font-semibold text-slate-600">Password:</strong> {createdInvestorInfo.password}
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {result.errors && result.errors.length > 0 && (
-                <div className="max-h-40 overflow-y-auto rounded-md border border-slate-200 p-3 text-xs space-y-1">
+                <div className="max-h-36 overflow-y-auto rounded-md border border-slate-200 p-3 text-xs space-y-1">
                   <p className="font-semibold text-red-700">Error Details:</p>
                   {result.errors.map((err, idx) => (
                     <div key={idx} className="text-slate-600">
@@ -323,7 +535,7 @@ export function CasUploadModal({
                   loading={analysing}
                   disabled={analysing}
                 >
-                  {analysing ? "Re-analysing..." : "Trigger Re-Analysis & Update Queue"}
+                  {analysing ? "Triggering Engine..." : "Trigger Re-Analysis & Push to Action Queue"}
                 </Button>
               </div>
             </div>

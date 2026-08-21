@@ -268,6 +268,26 @@ export const api = {
     return request<Investor[]>("/investors");
   },
 
+  createInvestor(payload: {
+    client_code: string;
+    full_name: string;
+    email?: string;
+    phone?: string;
+    age_band: string;
+    risk_category: string;
+    investment_objective?: string;
+    segment: string;
+    investment_horizon_years?: number;
+    kyc_status?: string;
+    advisor_id?: string;
+    password?: string;
+  }): Promise<Investor> {
+    return request<Investor>("/investors", {
+      method: "POST",
+      body: payload,
+    });
+  },
+
   investorDetail(investorId: string): Promise<Investor> {
     return request<Investor>(`/investors/${investorId}`);
   },
