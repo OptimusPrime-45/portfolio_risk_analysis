@@ -383,7 +383,7 @@ class InvestorDashboardService:
         insight_summaries: List[InvestorInsightSummary] = []
         for ins in insights:
             rule_code = ins.rule_definition.code if ins.rule_definition else "RULE_ALERT"
-            rule_cat = ins.rule_definition.category if ins.rule_definition else "Portfolio Risk"
+            rule_cat = ins.insight_type or (ins.rule_definition.insight_type if ins.rule_definition else "risk")
             actions = candidate_actions_map.get(ins.id, [])
 
             insight_summaries.append(
