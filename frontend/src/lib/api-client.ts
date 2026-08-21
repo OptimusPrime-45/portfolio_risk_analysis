@@ -21,6 +21,7 @@ import type {
   AdminUserListItem,
   AnalysisRunDetail,
   ActionQueueItem,
+  AllocationFitResponse,
   AssumptionSet,
   AssumptionSetCreate,
   AuditLogEntry,
@@ -36,6 +37,7 @@ import type {
   Investor,
   InvestorDashboardResponse,
   LoginResponse,
+  MappingRecommendation,
   ModelPortfolio,
   ModelPortfolioUpdate,
   PortfolioBatchUpdatePayload,
@@ -522,5 +524,37 @@ export const api = {
       body: { cash_balance: cashBalance },
     });
   },
-};
 
+  // ---------------- Model Portfolio Mapping ----------------
+
+  /**
+   * GET /investors/{id}/model-portfolio/recommendation
+   * Deterministic recommendation — read-only, no DB write.
+   */
+  modelPortfolioRecommendation(investorId: string): Promise<MappingRecommendation> {
+    return request<MappingRecommendation>(
+      `/investors/${investorId}/model-portfolio/recommendation`,
+    );
+  },
+
+  /**
+   * PUT /investors/{id}/model-portfolio
+   * Explicitly assign a model portfolio; triggers re-analysis.
+   */
+  assignModelPortfolio(investorId: string, modelPortfolioId: string): Promise<Investor> {
+    return request<Investor>(`/investors/${investorId}/model-portfolio`, {
+      method: "PUT",
+      body: { model_portfolio_id: modelPortfolioId },
+    });
+  },
+
+  /**
+   * GET /investors/{id}/model-portfolio/fit
+   * Current portfolio vs model allocation bands.
+   */
+  modelPortfolioFit(investorId: string): Promise<AllocationFitResponse> {
+    return request<AllocationFitResponse>(
+      `/investors/${investorId}/model-portfolio/fit`,
+    );
+  },
+};

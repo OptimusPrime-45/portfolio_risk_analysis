@@ -16,7 +16,7 @@ import uuid
 from decimal import Decimal
 from typing import Dict, List, Optional, Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.engine.triage import DEFAULT_VALUE_CAP, TriageInput, rank_clients
@@ -69,6 +69,9 @@ class TriageService:
         )
         portfolio_values = await self._latest_portfolio_values(investor_ids)
         value_cap = await self._value_cap()
+        top_insights = await self._top_insight_per_investor(
+            investor_ids, [r.id for r in latest_runs.values()]
+        )
 
         # ---- rank (pure) -------------------------------------------------
         inputs: List[TriageInput] = []
@@ -143,6 +146,11 @@ class TriageService:
                 open_insight_count=open_counts.get(investor.id, 0),
                 is_ranked=score.is_ranked,
                 unranked_reason=score.unranked_reason,
+                ranking_reason=self._build_ranking_reason(
+                    top_insights.get(investor.id),
+                    projection,
+                    score.goal_risk,
+                ),
             )
 
             (ranked if score.is_ranked else unranked).append(item)
@@ -322,3 +330,140 @@ class TriageService:
         return run.projection_note or (
             f"No goal projection on the latest run (status: {run.projection_status})."
         )
+
+    async def _top_insight_per_investor(
+        self,
+        investor_ids: Sequence[uuid.UUID],
+        run_ids: Sequence[uuid.UUID],
+    ) -> Dict[uuid.UUID, Insight]:
+        """
+        The single highest-priority open insight per investor, scoped to their latest run.
+
+        Used to compose the ranking_reason: the insight with the highest combined
+        severity + priority_score is the one that most explains the client's position.
+        Fetched in bulk - one query for the whole book, no N+1.
+        """
+        if not run_ids:
+            return {}
+
+        severity_rank = case(
+            (Insight.severity == "critical", 1),
+            (Insight.severity == "high", 2),
+            (Insight.severity == "medium", 3),
+            (Insight.severity == "low", 4),
+            else_=5,
+        )
+
+        result = await self.session.execute(
+            select(Insight)
+            .where(
+                Insight.investor_id.in_(investor_ids),
+                Insight.analysis_run_id.in_(run_ids),
+                Insight.status.in_(["open", "acknowledged"]),
+            )
+            .order_by(
+                Insight.investor_id,
+                severity_rank.asc(),
+                Insight.priority_score.desc(),
+                Insight.affected_amount.desc(),
+            )
+        )
+
+        top: Dict[uuid.UUID, Insight] = {}
+        for insight in result.scalars().all():
+            if insight.investor_id not in top:
+                top[insight.investor_id] = insight
+        return top
+
+    @staticmethod
+    def _build_ranking_reason(
+        insight: Optional[Insight],
+        projection: Optional[GoalProjection],
+        goal_risk: Optional[Decimal],
+    ) -> Optional[str]:
+        """
+        Compose a structured plain-language reason following the PS-03 pattern:
+            CURRENT STATE -> WHY HERE -> WHAT IS DRIVING THE RISK -> WHAT CAN BE RECOVERED
+
+        Uses: observed_value + threshold_value + breach_magnitude + affected_amount + severity.
+        Never uses directive language ("Sell", "Buy", "Invest") — describes the observation only.
+        """
+        parts: list[str] = []
+
+        # --- Goal probability context (always present for ranked clients) ---
+        if projection is not None and goal_risk is not None:
+            prob_pct = int((1 - goal_risk) * 100)
+            risk_pct = int(goal_risk * 100)
+            if risk_pct >= 60:
+                parts.append(
+                    f"Goal success probability is {prob_pct}% — significantly below target."
+                )
+            elif risk_pct >= 30:
+                parts.append(
+                    f"Goal success probability is {prob_pct}% — moderately below target."
+                )
+            else:
+                parts.append(
+                    f"Goal success probability is {prob_pct}%."
+                )
+
+        # --- Highest-priority breach that is driving the position ---
+        if insight is None:
+            if projection is not None:
+                parts.append(
+                    "No active threshold breaches — goal risk is driven by "
+                    "return assumptions relative to the target, not a portfolio mismatch."
+                )
+            return " ".join(parts) if parts else None
+
+        # Format observed value
+        unit = insight.observed_unit or ""
+        obs = float(insight.observed_value)
+        thr = float(insight.threshold_value)
+        breach = float(insight.breach_magnitude)
+        affected = float(insight.affected_amount)
+
+        if unit in ("percent", "pct", "%"):
+            obs_str = f"{obs:.1f}%"
+            thr_str = f"{thr:.1f}%"
+            breach_str = f"{breach:.1f} pp"
+        elif unit in ("ratio",):
+            obs_str = f"{obs:.2f}x"
+            thr_str = f"{thr:.2f}x"
+            breach_str = f"{breach:.2f}x outside band"
+        else:
+            obs_str = f"{obs:.2f}"
+            thr_str = f"{thr:.2f}"
+            breach_str = f"{breach:.2f} outside band"
+
+        # Format affected amount in readable Cr/L notation
+        affected_str = _format_rupees_compact(affected)
+
+        severity_label = insight.severity.capitalize()
+        dimension_label = insight.dimension.replace("_", " ").title()
+        dim_value = insight.dimension_value
+
+        operator_map = {
+            "gt": "above", ">": "above",
+            "lt": "below", "<": "below",
+            "gte": "at or above", ">=": "at or above",
+            "lte": "at or below", "<=": "at or below",
+        }
+        direction = operator_map.get(insight.threshold_operator.lower(), "outside the configured band for")
+
+        parts.append(
+            f"{severity_label} breach: {dimension_label} in {dim_value} is {obs_str} — "
+            f"{breach_str} {direction} the configured threshold of {thr_str}, "
+            f"with ₹{affected_str} affected."
+        )
+
+        return " ".join(parts)
+
+
+def _format_rupees_compact(amount: float) -> str:
+    """Returns a compact Indian-notation string: Cr for crore, L for lakh."""
+    if amount >= 1_00_00_000:  # 1 crore
+        return f"{amount / 1_00_00_000:.1f} Cr"
+    if amount >= 1_00_000:  # 1 lakh
+        return f"{amount / 1_00_000:.1f} L"
+    return f"{amount:,.0f}"

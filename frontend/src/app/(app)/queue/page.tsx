@@ -250,6 +250,11 @@ function CallFirstBanner({ item }: { item: TriageQueueItem }) {
           goal itself — horizon, contributions or target.
         </p>
       )}
+      {item.ranking_reason ? (
+        <p className="mt-2 text-sm text-slate-500 italic">
+          {item.ranking_reason}
+        </p>
+      ) : null}
     </Card>
   );
 }
@@ -267,8 +272,8 @@ function TriageRow({
 
   return (
     <li className="px-5 py-3 hover:bg-slate-50 transition-colors">
-      <div className="flex items-center gap-4">
-        <span className="numeric w-5 shrink-0 text-sm text-slate-400">{position}</span>
+      <div className="flex items-start gap-4">
+        <span className="numeric w-5 shrink-0 text-sm text-slate-400 pt-0.5">{position}</span>
 
         <div className="min-w-0 flex-1">
           <Link href={`/clients/${item.investor_id}`} className="block">
@@ -287,16 +292,21 @@ function TriageRow({
                 : " · no breaches"}
             </p>
           </Link>
+          {item.ranking_reason ? (
+            <p className="mt-1.5 text-xs text-slate-500 leading-relaxed max-w-xl">
+              {item.ranking_reason}
+            </p>
+          ) : null}
         </div>
 
-        <div className="hidden w-40 shrink-0 sm:block">
+        <div className="hidden w-40 shrink-0 sm:block pt-0.5">
           <ProbabilityBar value={item.probability} />
           <p className="numeric mt-1 text-right text-xs text-slate-500">
             {formatProbability(item.probability)}
           </p>
         </div>
 
-        <div className="w-28 shrink-0 text-right">
+        <div className="w-28 shrink-0 text-right pt-0.5">
           {item.best_action ? (
             <>
               <p className="numeric text-sm font-semibold text-emerald-600">
@@ -314,7 +324,7 @@ function TriageRow({
         {onUploadCas && (
           <Button
             variant="ghost"
-            className="text-xs py-1 px-2.5 shrink-0 text-slate-500 hover:text-slate-900"
+            className="text-xs py-1 px-2.5 shrink-0 text-slate-500 hover:text-slate-900 mt-0.5"
             onClick={(e) => {
               e.preventDefault();
               onUploadCas();

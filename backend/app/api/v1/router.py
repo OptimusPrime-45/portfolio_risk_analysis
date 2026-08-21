@@ -21,6 +21,7 @@ from app.api.v1.routes import (
     instruments,
     investors,
     investor_dashboard,
+    model_portfolio_mapping,
     portfolios,
 )
 
@@ -33,6 +34,9 @@ api_router.include_router(health_router)
 api_router.include_router(auth_router)
 api_router.include_router(instruments.router)
 api_router.include_router(investors.router)
+# Model portfolio mapping — sits under /investors/{id}/model-portfolio/
+# Must be registered AFTER investors.router so path resolution is correct.
+api_router.include_router(model_portfolio_mapping.router)
 api_router.include_router(investor_dashboard.router)
 api_router.include_router(ingestion.router)
 api_router.include_router(portfolios.router)

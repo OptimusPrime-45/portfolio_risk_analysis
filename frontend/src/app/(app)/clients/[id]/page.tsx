@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Client detail: the goal, the odds, what would move them, and what the rules
- * found.
+ * Client detail: the goal, the odds, what would move them, what the rules
+ * found, and the model portfolio mapping / allocation fit.
  *
  * The run id is resolved from the triage queue rather than a dedicated
  * "latest run for this investor" endpoint, which does not exist. The queue is a
@@ -31,15 +31,21 @@ import {
 import { api } from "@/lib/api-client";
 import { formatDate, formatRupeesCompact, formatPercent } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
-import type { TriageQueueItem } from "@/lib/types";
+import type { AllocationFitLineItem, TriageQueueItem } from "@/lib/types";
 
 export default function ClientDetailPage() {
   const params = useParams<{ id: string }>();
   const investorId = params.id;
   const [isCasModalOpen, setIsCasModalOpen] = useState(false);
+  const [isAssigning, setIsAssigning] = useState(false);
 
   const queue = useApi(() => api.triageQueue(), [investorId]);
   const insights = useApi(() => api.insights(investorId), [investorId]);
+  const recommendation = useApi(
+    () => api.modelPortfolioRecommendation(investorId),
+    [investorId],
+  );
+  const fit = useApi(() => api.modelPortfolioFit(investorId), [investorId]);
 
   const entry: TriageQueueItem | undefined = queue.data
     ? [...queue.data.ranked, ...queue.data.unranked].find(
@@ -56,7 +62,19 @@ export default function ClientDetailPage() {
   const handleReloadAll = () => {
     queue.reload();
     insights.reload();
+    recommendation.reload();
+    fit.reload();
     if (run.reload) run.reload();
+  };
+
+  const handleAssign = async (modelPortfolioId: string) => {
+    setIsAssigning(true);
+    try {
+      await api.assignModelPortfolio(investorId, modelPortfolioId);
+      handleReloadAll();
+    } finally {
+      setIsAssigning(false);
+    }
   };
 
   if (queue.loading) return <LoadingState label="Loading client…" />;
@@ -256,6 +274,209 @@ export default function ClientDetailPage() {
           )}
         </div>
       </Card>
+
+      {/* ---- model portfolio mapping & allocation fit -------------------- */}
+      <Card>
+        <CardHeader
+          title="Model Portfolio"
+          subtitle="Deterministic recommendation based on risk category and investment objective"
+        />
+        <div className="p-5 space-y-5">
+          {/* --- Recommendation section --- */}
+          {recommendation.loading ? (
+            <LoadingState label="Loading recommendation…" />
+          ) : recommendation.error ? (
+            <ErrorState
+              message={recommendation.error}
+              onRetry={recommendation.reload}
+            />
+          ) : recommendation.data?.cannot_determine ? (
+            <EmptyState
+              title="Recommendation cannot be determined"
+              description={recommendation.data.reason_text}
+            />
+          ) : recommendation.data ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-semibold text-slate-900">
+                      {recommendation.data.recommended_model?.name}
+                    </p>
+                    <Badge tone="neutral">
+                      {recommendation.data.recommended_model?.risk_category}
+                    </Badge>
+                    {recommendation.data.differs_from_current === false && (
+                      <Badge tone="positive">Currently assigned</Badge>
+                    )}
+                    {recommendation.data.differs_from_current === true && (
+                      <Badge tone="medium">Different from current</Badge>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500 max-w-xl leading-relaxed">
+                    {recommendation.data.reason_text}
+                  </p>
+                </div>
+                {recommendation.data.recommended_model &&
+                  recommendation.data.differs_from_current !== false && (
+                    <Button
+                      variant="secondary"
+                      disabled={isAssigning}
+                      onClick={() =>
+                        handleAssign(recommendation.data!.recommended_model!.id)
+                      }
+                    >
+                      {isAssigning ? "Assigning…" : "Assign Model Portfolio"}
+                    </Button>
+                  )}
+              </div>
+
+              {/* Reasoning inputs chips */}
+              <div className="flex flex-wrap gap-1.5">
+                <span className="inline-flex items-center rounded px-2 py-0.5 text-xs bg-slate-100 text-slate-600">
+                  Risk: {recommendation.data.reasoning_inputs.risk_category}
+                </span>
+                {recommendation.data.reasoning_inputs.investment_objective && (
+                  <span className="inline-flex items-center rounded px-2 py-0.5 text-xs bg-slate-100 text-slate-600">
+                    Objective:{" "}
+                    {recommendation.data.reasoning_inputs.investment_objective.replace(
+                      "_",
+                      " ",
+                    )}
+                  </span>
+                )}
+                {recommendation.data.reasoning_inputs.investment_horizon_years && (
+                  <span className="inline-flex items-center rounded px-2 py-0.5 text-xs bg-slate-100 text-slate-600">
+                    Horizon:{" "}
+                    {recommendation.data.reasoning_inputs.investment_horizon_years}y
+                  </span>
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          {/* --- Allocation fit section --- */}
+          <div className="border-t border-slate-100 pt-5">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500 mb-3">
+              Allocation fit
+            </p>
+            {fit.loading ? (
+              <LoadingState label="Loading allocation fit…" />
+            ) : fit.error ? (
+              <p className="text-xs text-slate-400">
+                {fit.error.includes("404") || fit.error.includes("No model portfolio")
+                  ? "Assign a model portfolio to see the allocation fit."
+                  : fit.error}
+              </p>
+            ) : fit.data ? (
+              <div className="space-y-3">
+                {/* Summary badge */}
+                <div className="flex items-center gap-2">
+                  <Badge
+                    tone={
+                      fit.data.fit_summary.status === "within_band"
+                        ? "positive"
+                        : "medium"
+                    }
+                  >
+                    {fit.data.fit_summary.status === "within_band"
+                      ? "All within band"
+                      : `${fit.data.fit_summary.mismatch_count} outside band`}
+                  </Badge>
+                  <span className="text-xs text-slate-500">
+                    vs {fit.data.model_portfolio.name} (v
+                    {fit.data.model_portfolio.version})
+                  </span>
+                </div>
+
+                {/* Allocation table */}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-100">
+                        <th className="pb-2 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+                          Asset class
+                        </th>
+                        <th className="pb-2 text-right text-xs font-medium uppercase tracking-wide text-slate-500">
+                          Current
+                        </th>
+                        <th className="pb-2 text-right text-xs font-medium uppercase tracking-wide text-slate-500">
+                          Band
+                        </th>
+                        <th className="pb-2 text-right text-xs font-medium uppercase tracking-wide text-slate-500">
+                          Target
+                        </th>
+                        <th className="pb-2 text-right text-xs font-medium uppercase tracking-wide text-slate-500">
+                          Dev.
+                        </th>
+                        <th className="pb-2 text-left text-xs font-medium uppercase tracking-wide text-slate-500 pl-3">
+                          Status
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-50">
+                      {fit.data.allocations.map((row) => (
+                        <AllocationFitRow key={row.asset_class} row={row} />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Summary text */}
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  {fit.data.summary_text}
+                </p>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </Card>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// AllocationFitRow — one row in the allocation fit table
+// ---------------------------------------------------------------------------
+
+function AllocationFitRow({ row }: { row: AllocationFitLineItem }) {
+  const statusTone =
+    row.status === "within_band"
+      ? "positive"
+      : row.status === "above_band"
+        ? "high"
+        : "medium";
+
+  const statusLabel =
+    row.status === "within_band"
+      ? "Within"
+      : row.status === "above_band"
+        ? "Above"
+        : "Below";
+
+  const dev = Number(row.deviation_from_target_pp);
+  const devLabel = dev > 0 ? `+${dev.toFixed(1)} pp` : `${dev.toFixed(1)} pp`;
+
+  return (
+    <tr className="hover:bg-slate-50" title={row.explanation_text}>
+      <td className="py-2 capitalize text-slate-700">{row.asset_class}</td>
+      <td className="py-2 text-right numeric text-slate-900">
+        {Number(row.current_pct).toFixed(1)}%
+      </td>
+      <td className="py-2 text-right numeric text-slate-500">
+        {Number(row.min_pct).toFixed(0)}–{Number(row.max_pct).toFixed(0)}%
+      </td>
+      <td className="py-2 text-right numeric text-slate-500">
+        {Number(row.target_pct).toFixed(0)}%
+      </td>
+      <td
+        className={`py-2 text-right numeric ${dev > 0 ? "text-orange-600" : dev < 0 ? "text-sky-600" : "text-slate-400"}`}
+      >
+        {devLabel}
+      </td>
+      <td className="py-2 pl-3">
+        <Badge tone={statusTone}>{statusLabel}</Badge>
+      </td>
+    </tr>
   );
 }
