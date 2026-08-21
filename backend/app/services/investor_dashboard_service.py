@@ -198,11 +198,14 @@ class InvestorDashboardService:
                     if h_weight is None and total_pf_val > 0:
                         h_weight = (h_curr / total_pf_val) * Decimal("100")
 
-                    ac = (inst.asset_class or "other").lower()
+                    resolved_asset_class = holding.asset_class_override or inst.asset_class or "equity"
+                    resolved_sector = holding.sector_override or inst.sector
+
+                    ac = resolved_asset_class.lower()
                     asset_class_totals[ac] += h_curr
 
-                    if inst.sector:
-                        sec = inst.sector.strip()
+                    if resolved_sector:
+                        sec = resolved_sector.strip()
                         if sec:
                             sector_totals[sec] += h_curr
 
@@ -211,9 +214,9 @@ class InvestorDashboardService:
                             id=holding.id,
                             instrument_name=inst.name,
                             instrument_code=inst.scheme_code or inst.symbol or inst.isin,
-                            asset_class=inst.asset_class,
+                            asset_class=resolved_asset_class,
                             category=inst.sub_category,
-                            sector=inst.sector,
+                            sector=resolved_sector,
                             units=_quantize_2dp(holding.units),
                             avg_cost_price=_quantize_2dp(holding.avg_cost_price),
                             current_price=_quantize_2dp(holding.current_price),

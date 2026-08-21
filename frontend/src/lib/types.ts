@@ -678,3 +678,88 @@ export interface InvestorDashboardResponse {
   generated_at: string;
 }
 
+// ---------------------------------------------------------------------------
+// Portfolio Editing & Instruments
+// ---------------------------------------------------------------------------
+
+export interface InstrumentItem {
+  id: string;
+  isin: string | null;
+  scheme_code: string | null;
+  symbol: string | null;
+  name: string;
+  instrument_type: string;
+  asset_class: string;
+  sub_category: string | null;
+  sector: string | null;
+  industry: string | null;
+  amc_or_issuer: string | null;
+  benchmark_name: string | null;
+  currency: string;
+}
+
+export interface InstrumentSearchResponse {
+  items: InstrumentItem[];
+  total: number;
+}
+
+export interface HoldingInputPayload {
+  id?: string;
+  instrument_id?: string;
+  name?: string;
+  scheme_code?: string;
+  isin?: string;
+  symbol?: string;
+  asset_class?: string;
+  sub_category?: string;
+  sector?: string;
+  units: number;
+  avg_cost_price?: number;
+  current_price: number;
+  folio_number?: string;
+}
+
+export interface HoldingCreatePayload {
+  instrument_id?: string;
+  name?: string;
+  scheme_code?: string;
+  isin?: string;
+  symbol?: string;
+  asset_class?: string;
+  sub_category?: string;
+  sector?: string;
+  units: number;
+  avg_cost_price?: number;
+  current_price: number;
+  folio_number?: string;
+}
+
+export interface HoldingUpdatePayload {
+  units?: number;
+  avg_cost_price?: number;
+  current_price?: number;
+  asset_class_override?: string;
+  sector_override?: string;
+  folio_number?: string;
+}
+
+export interface PortfolioBatchUpdatePayload {
+  holdings: HoldingInputPayload[];
+  cash_balance?: number;
+}
+
+export interface PortfolioEditResponse {
+  message: string;
+  portfolio_id: string;
+  snapshot_id: string;
+  analysis_run_id: string | null;
+  total_invested_value: string;
+  total_current_value: string;
+  total_unrealised_gain: string;
+  cash_balance: string;
+  holdings_count: number;
+  health_score: string | null;
+  summary?: any;
+}
+
+

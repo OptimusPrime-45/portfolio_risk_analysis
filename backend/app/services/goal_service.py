@@ -130,6 +130,9 @@ class GoalService:
 
             await self.session.commit()
             await self.session.refresh(goal)
+
+            await self._trigger_reanalysis(investor_id)
+
             return GoalResponse.model_validate(goal)
         except Exception:
             await self.session.rollback()
@@ -182,6 +185,9 @@ class GoalService:
 
             await self.session.commit()
             await self.session.refresh(goal)
+
+            await self._trigger_reanalysis(investor_id)
+
             return GoalResponse.model_validate(goal)
         except Exception:
             await self.session.rollback()
@@ -220,10 +226,40 @@ class GoalService:
 
             await self.session.commit()
             await self.session.refresh(goal)
+
+            await self._trigger_reanalysis(investor_id)
+
             return GoalResponse.model_validate(goal)
         except Exception:
             await self.session.rollback()
             raise
+
+    async def _trigger_reanalysis(self, investor_id: uuid.UUID) -> None:
+        """Trigger re-analysis on investor's primary portfolio if available."""
+        try:
+            from app.models.investor import Investor
+            from app.models.portfolio import Portfolio
+            from app.services.analysis_service import AnalysisService
+
+            inv_stmt = select(Investor).where(Investor.id == investor_id)
+            inv = (await self.session.execute(inv_stmt)).scalar_one_or_none()
+            if not inv:
+                return
+
+            port_stmt = select(Portfolio).where(
+                Portfolio.investor_id == investor_id,
+                Portfolio.is_primary.is_(True),
+            )
+            port = (await self.session.execute(port_stmt)).scalar_one_or_none()
+            if port:
+                analysis_service = AnalysisService(self.session)
+                await analysis_service.run_analysis(
+                    portfolio_id=str(port.id),
+                    advisor_id=str(inv.advisor_id),
+                    trigger_type="goal_update",
+                )
+        except Exception:
+            pass
 
     # -----------------------------------------------------------------------
     # Helpers

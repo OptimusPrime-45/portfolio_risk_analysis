@@ -9,8 +9,10 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
-  Stat,
 } from "@/components/ui";
+import { HoldingEditModal } from "@/components/holding-edit-modal";
+import { CashEditModal } from "@/components/cash-edit-modal";
+import { CasUploadModal } from "@/components/cas-upload-modal";
 import { api } from "@/lib/api-client";
 import {
   formatDate,
@@ -30,7 +32,55 @@ export default function InvestorDashboardPage() {
 
   const [assetClassFilter, setAssetClassFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [activeTab, setActiveTab] = useState<"overview" | "holdings" | "insights">("overview");
+
+  // Modals state
+  const [editingHolding, setEditingHolding] = useState<HoldingItemSummary | null>(null);
+  const [isHoldingModalOpen, setIsHoldingModalOpen] = useState(false);
+  const [isCashModalOpen, setIsCashModalOpen] = useState(false);
+  const [isCasModalOpen, setIsCasModalOpen] = useState(false);
+  const [deletingHolding, setDeletingHolding] = useState<HoldingItemSummary | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  // Notifications and actions
+  const [statusNotification, setStatusNotification] = useState<string | null>(null);
+  const [isReanalysing, setIsReanalysing] = useState(false);
+
+  const handleSuccess = (msg?: string) => {
+    reload();
+    setStatusNotification(
+      msg || "Portfolio updated & re-evaluated! Your advisor's prioritization queue has been updated with your new goal probability and risk metrics.",
+    );
+    setTimeout(() => {
+      setStatusNotification(null);
+    }, 8000);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!data?.portfolio || !deletingHolding) return;
+    setIsDeleting(true);
+    try {
+      await api.deleteHolding(data.portfolio.portfolio_id, deletingHolding.id);
+      handleSuccess(`Removed holding: ${deletingHolding.instrument_name}`);
+      setDeletingHolding(null);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to delete holding.");
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleReanalyse = async () => {
+    if (!data?.portfolio) return;
+    setIsReanalysing(true);
+    try {
+      await api.analysePortfolio(data.portfolio.portfolio_id);
+      handleSuccess("Portfolio re-analysis completed! All risk findings, health scores, and goal probabilities updated.");
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to re-analyse portfolio.");
+    } finally {
+      setIsReanalysing(false);
+    }
+  };
 
   const filteredHoldings = useMemo(() => {
     if (!data?.holdings) return [];
@@ -65,9 +115,35 @@ export default function InvestorDashboardPage() {
   const returnNumber = portfolio ? Number(portfolio.total_unrealised_gain) : 0;
   const isPositiveReturn = returnNumber >= 0;
   const healthScoreNum = portfolio?.health_score ? Number(portfolio.health_score) : null;
+  const cashNum = portfolio?.cash_balance ? Number(portfolio.cash_balance) : 0;
 
   return (
     <div className="space-y-6 pb-12">
+      {/* ========================================================================= */}
+      {/* SUCCESS / REAL-TIME NOTIFICATION BANNER */}
+      {/* ========================================================================= */}
+      {statusNotification && (
+        <div className="flex items-center justify-between rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 p-4 text-white shadow-lg animate-in slide-in-from-top duration-300">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-white/20 text-lg">
+              ✨
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-200">
+                Live Engine Synchronization
+              </p>
+              <p className="text-sm font-medium">{statusNotification}</p>
+            </div>
+          </div>
+          <button
+            onClick={() => setStatusNotification(null)}
+            className="rounded-lg p-1.5 text-white/80 hover:bg-white/10 hover:text-white"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* ========================================================================= */}
       {/* 1. HERO HEADER: Greeting, Identity, KYC, Advisor Contact */}
       {/* ========================================================================= */}
@@ -84,6 +160,9 @@ export default function InvestorDashboardPage() {
               <span className="rounded-md bg-white/10 px-2.5 py-1 text-xs font-mono text-slate-300">
                 ID: {investor.client_code}
               </span>
+              <span className="rounded-md bg-emerald-400/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                ● Portfolio Editable
+              </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
               {investor.full_name}
@@ -95,36 +174,69 @@ export default function InvestorDashboardPage() {
                 "Wealth Building Portfolio"
               )}
               {investor.model_portfolio_name ? ` · Aligned to ${investor.model_portfolio_name}` : ""}
-              {investor.investment_horizon_years ? ` · ${investor.investment_horizon_years} Yr Investment Horizon` : ""}
+              {investor.investment_horizon_years ? ` · ${investor.investment_horizon_years} Yr Horizon` : ""}
             </p>
           </div>
 
-          {/* Advisor Quick Contact Card */}
-          {advisor ? (
-            <div className="flex items-center gap-4 rounded-xl bg-white/10 p-4 backdrop-blur-md border border-white/10">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-indigo-500 text-base font-bold text-white shadow-inner">
-                {advisor.full_name.charAt(0)}
+          {/* Quick Actions & Advisor Contact */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            {portfolio ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setEditingHolding(null);
+                    setIsHoldingModalOpen(true);
+                  }}
+                  className="bg-indigo-600 hover:bg-indigo-500 shadow-md flex items-center gap-1.5 text-xs font-semibold"
+                >
+                  <span>+</span> Add Holding
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => setIsCashModalOpen(true)}
+                  className="bg-white/10 border-white/20 text-white hover:bg-white/20 text-xs font-medium"
+                >
+                  ₹ Update Cash
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => setIsCasModalOpen(true)}
+                  className="bg-white/10 border-white/20 text-white hover:bg-white/20 text-xs font-medium"
+                >
+                  📄 Upload CAS
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={handleReanalyse}
+                  loading={isReanalysing}
+                  disabled={isReanalysing}
+                  className="bg-white/10 border-white/20 text-white hover:bg-white/20 text-xs font-medium"
+                  title="Force re-evaluate deterministic risk engine & Monte Carlo goal simulation"
+                >
+                  🔄 Re-analyse
+                </Button>
               </div>
-              <div className="text-left">
-                <p className="text-xs font-medium text-indigo-200 uppercase tracking-wider">
-                  Dedicated Wealth Advisor
-                </p>
-                <p className="text-sm font-semibold text-white">{advisor.full_name}</p>
-                <div className="mt-1 flex items-center gap-3 text-xs text-slate-300">
-                  <a
-                    href={`mailto:${advisor.email}`}
-                    className="hover:text-white transition-colors flex items-center gap-1 underline underline-offset-2"
-                  >
-                    {advisor.email}
-                  </a>
-                  {advisor.phone ? <span>· {advisor.phone}</span> : null}
+            ) : null}
+
+            {/* Advisor Card */}
+            {advisor ? (
+              <div className="flex items-center gap-3 rounded-xl bg-white/10 p-3 backdrop-blur-md border border-white/10">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-500 text-sm font-bold text-white shadow-inner">
+                  {advisor.full_name.charAt(0)}
+                </div>
+                <div className="text-left">
+                  <p className="text-[10px] font-medium text-indigo-200 uppercase tracking-wider">
+                    Assigned Advisor
+                  </p>
+                  <p className="text-xs font-semibold text-white">{advisor.full_name}</p>
                 </div>
               </div>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
 
-        {/* Decorative background glow */}
+        {/* Decorative glow */}
         <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-indigo-500/20 blur-3xl" />
         <div className="absolute -left-16 -bottom-16 h-64 w-64 rounded-full bg-emerald-500/10 blur-3xl" />
       </div>
@@ -135,9 +247,14 @@ export default function InvestorDashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* Total Net Worth */}
         <Card className="p-5 border-slate-200/80 shadow-xs hover:border-slate-300 transition-colors">
-          <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-            Portfolio Net Worth
-          </p>
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
+              Portfolio Net Worth
+            </p>
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+              Live
+            </span>
+          </div>
           <div className="mt-2 flex items-baseline justify-between">
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
               {formatRupees(portfolio?.total_current_value)}
@@ -177,16 +294,24 @@ export default function InvestorDashboardPage() {
 
         {/* Liquid Cash */}
         <Card className="p-5 border-slate-200/80 shadow-xs hover:border-slate-300 transition-colors">
-          <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-            Liquid Cash Reserve
-          </p>
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
+              Liquid Cash Reserve
+            </p>
+            <button
+              onClick={() => setIsCashModalOpen(true)}
+              className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline"
+            >
+              Edit ₹
+            </button>
+          </div>
           <div className="mt-2 flex items-baseline justify-between">
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
               {formatRupees(portfolio?.cash_balance)}
             </h2>
           </div>
           <div className="mt-2 text-xs text-slate-500">
-            Ready for opportunities &amp; liquidity
+            Ready for opportunities &amp; rebalancing
           </div>
         </Card>
 
@@ -220,7 +345,7 @@ export default function InvestorDashboardPage() {
           <div className="mt-2 text-xs text-slate-500">
             {portfolio?.last_analysed_at
               ? `Evaluated on ${formatDate(portfolio.last_analysed_at)}`
-              : "Rule-based engine assessment"}
+              : "Deterministic rule-based engine"}
           </div>
         </Card>
       </div>
@@ -440,7 +565,7 @@ export default function InvestorDashboardPage() {
               ))
             ) : (
               <p className="text-xs text-slate-500 py-4 text-center">
-                Sector metrics will appear once detailed equity holdings are analyzed.
+                Sector metrics will appear once detailed equity holdings are added.
               </p>
             )}
           </div>
@@ -459,7 +584,7 @@ export default function InvestorDashboardPage() {
                 ) : null}
               </div>
             }
-            subtitle="Deterministic portfolio findings to discuss with your advisor"
+            subtitle="Deterministic portfolio findings affecting advisor prioritization"
           />
 
           <div className="p-6 space-y-4">
@@ -533,16 +658,21 @@ export default function InvestorDashboardPage() {
       </div>
 
       {/* ========================================================================= */}
-      {/* 5. INTERACTIVE COMPREHENSIVE HOLDINGS TABLE */}
+      {/* 5. INTERACTIVE COMPREHENSIVE HOLDINGS TABLE WITH INLINE EDIT ACTIONS */}
       {/* ========================================================================= */}
       <Card>
         <CardHeader
           title={
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <h2 className="text-base font-bold text-slate-900">All Portfolio Holdings</h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-bold text-slate-900">All Portfolio Holdings</h2>
+                  <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 border border-indigo-200">
+                    {filteredHoldings.length} Assets
+                  </span>
+                </div>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Detailed valuations, purchase averages, returns, and portfolio weights
+                  Modify units, purchase prices, or add new schemes to observe live triage queue shifts
                 </p>
               </div>
             </div>
@@ -555,7 +685,7 @@ export default function InvestorDashboardPage() {
                 placeholder="Search holdings, sectors…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 w-44 sm:w-56"
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 w-40 sm:w-48"
               />
 
               {/* Asset Class Filter Pills */}
@@ -576,6 +706,20 @@ export default function InvestorDashboardPage() {
                   </button>
                 ))}
               </div>
+
+              {/* Primary Action Button */}
+              {portfolio ? (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setEditingHolding(null);
+                    setIsHoldingModalOpen(true);
+                  }}
+                  className="text-xs font-semibold"
+                >
+                  + Add Holding
+                </Button>
+              ) : null}
             </div>
           }
         />
@@ -592,7 +736,8 @@ export default function InvestorDashboardPage() {
                 <th className="px-4 py-3.5 text-right">Invested Value</th>
                 <th className="px-4 py-3.5 text-right">Current Value</th>
                 <th className="px-4 py-3.5 text-right">Return (P&amp;L)</th>
-                <th className="px-5 py-3.5 text-right">Weight</th>
+                <th className="px-4 py-3.5 text-right">Weight</th>
+                <th className="px-4 py-3.5 text-center">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -657,15 +802,38 @@ export default function InvestorDashboardPage() {
                           ({formatPercent(h.return_pct)})
                         </span>
                       </td>
-                      <td className="px-5 py-3.5 text-right font-mono font-semibold text-slate-700">
+                      <td className="px-4 py-3.5 text-right font-mono font-semibold text-slate-700">
                         {Number(h.weight_pct).toFixed(2)}%
+                      </td>
+                      <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingHolding(h);
+                              setIsHoldingModalOpen(true);
+                            }}
+                            className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors shadow-xs"
+                            title="Edit units, purchase price, or NAV"
+                          >
+                            ✏️ Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeletingHolding(h)}
+                            className="rounded-md border border-red-200 bg-red-50/60 px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 transition-colors shadow-xs"
+                            title="Remove this holding from portfolio"
+                          >
+                            🗑️
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
                 })
               ) : (
                 <tr>
-                  <td colSpan={9} className="px-5 py-8 text-center text-slate-500">
+                  <td colSpan={10} className="px-5 py-8 text-center text-slate-500">
                     No holdings match your search criteria.
                   </td>
                 </tr>
@@ -687,6 +855,92 @@ export default function InvestorDashboardPage() {
           Mutual fund and equity investments are subject to market risks. Please read all scheme-related documents carefully.
         </p>
       </div>
+
+      {/* ========================================================================= */}
+      {/* 7. MODALS: ADD/EDIT HOLDING, CASH EDIT, CAS UPLOAD, DELETE CONFIRM */}
+      {/* ========================================================================= */}
+      {portfolio && (
+        <>
+          <HoldingEditModal
+            portfolioId={portfolio.portfolio_id}
+            holding={editingHolding}
+            isOpen={isHoldingModalOpen}
+            onClose={() => {
+              setIsHoldingModalOpen(false);
+              setEditingHolding(null);
+            }}
+            onSuccess={handleSuccess}
+          />
+
+          <CashEditModal
+            portfolioId={portfolio.portfolio_id}
+            currentCash={cashNum}
+            isOpen={isCashModalOpen}
+            onClose={() => setIsCashModalOpen(false)}
+            onSuccess={handleSuccess}
+          />
+
+          <CasUploadModal
+            investorId={investor.id}
+            investorName={investor.full_name}
+            isOpen={isCasModalOpen}
+            onClose={() => setIsCasModalOpen(false)}
+            onSuccess={() => handleSuccess("CAS portfolio ingested and re-evaluated successfully!")}
+          />
+
+          {/* Delete Confirmation Modal */}
+          {deletingHolding && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+              <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-200 space-y-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600 text-lg">
+                    ⚠️
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">Delete Holding?</h3>
+                    <p className="text-xs text-slate-500">
+                      Are you sure you want to remove this instrument from your portfolio?
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-slate-50 p-3 border border-slate-200/80 text-xs space-y-1">
+                  <p className="font-semibold text-slate-900">{deletingHolding.instrument_name}</p>
+                  <p className="text-slate-600">
+                    Units: <span className="font-mono">{deletingHolding.units}</span> · Value:{" "}
+                    <span className="font-bold text-slate-900 font-mono">
+                      {formatRupees(deletingHolding.current_value)}
+                    </span>
+                  </p>
+                </div>
+
+                <p className="text-[11px] text-slate-500">
+                  Deleting will create a new portfolio snapshot and trigger an automatic re-evaluation of your risk score and goal probability.
+                </p>
+
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <Button
+                    variant="ghost"
+                    onClick={() => setDeletingHolding(null)}
+                    disabled={isDeleting}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="primary"
+                    onClick={handleDeleteConfirm}
+                    loading={isDeleting}
+                    disabled={isDeleting}
+                    className="bg-red-600 hover:bg-red-700 text-white"
+                  >
+                    {isDeleting ? "Deleting..." : "Delete Holding"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

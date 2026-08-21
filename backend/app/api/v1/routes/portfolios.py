@@ -9,7 +9,12 @@ from app.models.portfolio import Portfolio
 from app.models.user import User
 from app.repositories.portfolio_repo import NoLatestSnapshotError, PortfolioNotFoundError
 from app.schemas.portfolio import (
+    CashBalanceUpdateRequest,
+    HoldingCreateRequest,
     HoldingResponse,
+    HoldingUpdateRequest,
+    PortfolioBatchUpdateRequest,
+    PortfolioEditResponse,
     PortfolioSnapshotResponse,
     PortfolioSummaryResponse,
 )
@@ -34,32 +39,32 @@ class AnalysisResponse(BaseModel):
     summary="Trigger portfolio risk and opportunity analysis"
 )
 async def analyse_portfolio(
-    portfolio_id: uuid.UUID,
+    portfolio: Annotated[Portfolio, Depends(require_portfolio_access)],
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
     """
     Triggers a deterministic, rule-based analysis run for a specific portfolio.
-    Requires 'advisor' or 'admin' role. Advisors can only analyze portfolios belonging to their assigned investors.
+    Accessible to advisors (for their book), admins (firm-wide), and investors (for their own portfolio).
     """
-    # Note: In a full production implementation, you would use a dependency like 
-    # `Depends(require_investor_access)` here to ensure the current_user actually owns this portfolio_id.
-    
-    # Enforce role matrix (Admin or Advisor)
-    if current_user.role not in ["advisor", "admin"]:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Insufficient permissions. Only advisors or admins can trigger an analysis."
-        )
-
     analysis_service = AnalysisService(session)
 
     try:
+        if current_user.role == "advisor":
+            advisor_id = str(current_user.id)
+            trigger_type = "manual"
+        elif current_user.role == "investor":
+            advisor_id = str(portfolio.investor.advisor_id) if portfolio.investor and portfolio.investor.advisor_id else str(current_user.id)
+            trigger_type = "investor_manual"
+        else: # admin
+            advisor_id = str(portfolio.investor.advisor_id) if portfolio.investor and portfolio.investor.advisor_id else str(current_user.id)
+            trigger_type = "admin_manual"
+
         # Trigger the end-to-end pipeline
         run_id = await analysis_service.run_analysis(
-            portfolio_id=str(portfolio_id),
-            advisor_id=str(current_user.id),
-            trigger_type="manual"
+            portfolio_id=str(portfolio.id),
+            advisor_id=advisor_id,
+            trigger_type=trigger_type,
         )
         
         return AnalysisResponse(
@@ -123,3 +128,97 @@ async def get_portfolio_holdings(
     Get all normalized holdings with calculated portfolio weights.
     """
     return await PortfolioService.get_holdings(db=db, portfolio_id=portfolio.id)
+
+
+@router.put("/{id}/holdings", response_model=PortfolioEditResponse)
+async def update_portfolio_holdings(
+    portfolio: Annotated[Portfolio, Depends(require_portfolio_access)],
+    data: PortfolioBatchUpdateRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """
+    Batch update all holdings and liquid cash balance in the portfolio.
+    Creates a new snapshot, recomputes metrics & weights, and triggers analysis.
+    """
+    return await PortfolioService.update_portfolio_holdings(
+        db=db,
+        portfolio_id=portfolio.id,
+        data=data,
+        current_user=current_user,
+    )
+
+
+@router.post("/{id}/holdings", response_model=PortfolioEditResponse, status_code=status.HTTP_201_CREATED)
+async def add_portfolio_holding(
+    portfolio: Annotated[Portfolio, Depends(require_portfolio_access)],
+    data: HoldingCreateRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """
+    Add a new holding into the portfolio and trigger re-analysis.
+    """
+    return await PortfolioService.add_holding(
+        db=db,
+        portfolio_id=portfolio.id,
+        data=data,
+        current_user=current_user,
+    )
+
+
+@router.patch("/{id}/holdings/{holding_id}", response_model=PortfolioEditResponse)
+async def update_single_holding(
+    portfolio: Annotated[Portfolio, Depends(require_portfolio_access)],
+    holding_id: uuid.UUID,
+    data: HoldingUpdateRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """
+    Update units, cost, price, or overrides for a single holding and re-analyse.
+    """
+    return await PortfolioService.update_single_holding(
+        db=db,
+        portfolio_id=portfolio.id,
+        holding_id=holding_id,
+        data=data,
+        current_user=current_user,
+    )
+
+
+@router.delete("/{id}/holdings/{holding_id}", response_model=PortfolioEditResponse)
+async def delete_portfolio_holding(
+    portfolio: Annotated[Portfolio, Depends(require_portfolio_access)],
+    holding_id: uuid.UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """
+    Remove a holding from the portfolio and trigger re-analysis.
+    """
+    return await PortfolioService.delete_holding(
+        db=db,
+        portfolio_id=portfolio.id,
+        holding_id=holding_id,
+        current_user=current_user,
+    )
+
+
+@router.patch("/{id}/cash", response_model=PortfolioEditResponse)
+async def update_cash_balance(
+    portfolio: Annotated[Portfolio, Depends(require_portfolio_access)],
+    data: CashBalanceUpdateRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """
+    Update liquid cash balance reserve and trigger re-analysis.
+    """
+    return await PortfolioService.update_cash_balance(
+        db=db,
+        portfolio_id=portfolio.id,
+        cash_balance=data.cash_balance,
+        current_user=current_user,
+    )
+
