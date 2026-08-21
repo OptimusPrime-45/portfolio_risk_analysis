@@ -92,6 +92,7 @@ class InvestorBase(BaseModel):
 
 class InvestorCreate(InvestorBase):
     advisor_id: Optional[uuid.UUID] = None
+    password: Optional[str] = Field(default=None, min_length=6, description="Initial login password for investor account")
 
 
 class InvestorUpdate(BaseModel):
@@ -102,6 +103,7 @@ class InvestorUpdate(BaseModel):
     )
 
     email: Optional[EmailStr] = None
+    password: Optional[str] = Field(default=None, min_length=6, description="Update login password")
 
     phone: Optional[str] = Field(
         default=None,

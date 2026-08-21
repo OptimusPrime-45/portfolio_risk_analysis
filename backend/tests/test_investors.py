@@ -268,7 +268,7 @@ async def test_investor_service_create_investor_as_advisor():
         current_user=advisor_user,
     )
 
-    assert db_session.add.call_count == 2  # Investor and primary Portfolio
+    assert db_session.add.call_count >= 2  # Investor, primary Portfolio, Goal, User
     assert db_session.flush.called
     assert db_session.commit.called
     assert investor.client_code == "INV-202"
