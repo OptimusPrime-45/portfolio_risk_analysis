@@ -11,9 +11,11 @@ from app.models.analysis import AnalysisRun
 from app.models.investor import Investor
 from app.models.portfolio import Portfolio, PortfolioSnapshot
 from app.models.user import User
+from app.repositories.investor_repo import InvestorRepository
 from app.schemas.investor import (
     InvestorCreate,
     InvestorDetailResponse,
+    InvestorListItemResponse,
     InvestorUpdate,
 )
 
@@ -25,17 +27,20 @@ class InvestorService:
         db: AsyncSession,
         current_user: User,
         search: Optional[str] = None,
+        advisor_id: Optional[uuid.UUID] = None,
         segment: Optional[str] = None,
         risk_category: Optional[str] = None,
-    ) -> List[Investor]:
+        kyc_status: Optional[str] = None,
+        limit: int = 50,
+        skip: int = 0,
+    ) -> List[InvestorListItemResponse]:
         """
-        Return investors accessible to the current user.
+        Return investors accessible to the current user with summary rollups
+        (AUM, health score, open insights, primary portfolio, and assigned advisor).
 
-        Advisors can only see investors assigned to them.
-        Admins can see all active investors.
-        Other roles are denied access.
+        Advisors see only their assigned book.
+        Admins can see all investors or filter by advisor_id.
         """
-
         # Explicit role authorization
         if current_user.role not in {"admin", "advisor"}:
             raise HTTPException(
@@ -43,46 +48,54 @@ class InvestorService:
                 detail="User does not have permission to access investors",
             )
 
-        stmt = select(Investor).where(
-            Investor.is_active.is_(True)
+        repo = InvestorRepository(db)
+        items = await repo.list_investors(
+            current_user=current_user,
+            search=search,
+            advisor_id=advisor_id,
+            segment=segment,
+            risk_category=risk_category,
+            kyc_status=kyc_status,
+            limit=limit,
+            skip=skip,
         )
 
-        # Advisors can only access their assigned book.
-        if current_user.role == "advisor":
-            stmt = stmt.where(
-                Investor.advisor_id == current_user.id
-            )
+        responses = []
+        for inv, primary_port, latest_snap, latest_run, advisor in items:
+            total_aum = latest_snap.total_current_value if latest_snap else Decimal("0.00")
+            health_score = latest_run.health_score if latest_run else None
+            open_insights_count = latest_run.insights_count if latest_run else 0
+            last_analysed_at = (latest_run.completed_at or latest_run.created_at) if latest_run else None
+            advisor_name = advisor.full_name if advisor else None
 
-        # Search by investor name or client code.
-        if search:
-            search_term = search.strip()
-
-            if search_term:
-                stmt = stmt.where(
-                    Investor.full_name.ilike(f"%{search_term}%")
-                    | Investor.client_code.ilike(f"%{search_term}%")
+            responses.append(
+                InvestorListItemResponse(
+                    id=inv.id,
+                    advisor_id=inv.advisor_id,
+                    client_code=inv.client_code,
+                    full_name=inv.full_name,
+                    email=inv.email,
+                    phone=inv.phone,
+                    age_band=inv.age_band,
+                    risk_category=inv.risk_category,
+                    investment_objective=inv.investment_objective,
+                    segment=inv.segment,
+                    model_portfolio_id=inv.model_portfolio_id,
+                    investment_horizon_years=inv.investment_horizon_years,
+                    kyc_status=inv.kyc_status,
+                    is_active=inv.is_active,
+                    created_at=inv.created_at,
+                    updated_at=inv.updated_at,
+                    primary_portfolio_id=primary_port.id if primary_port else None,
+                    total_aum=total_aum,
+                    health_score=health_score,
+                    open_insights_count=open_insights_count,
+                    last_analysed_at=last_analysed_at,
+                    advisor_name=advisor_name,
                 )
-
-        # Optional filters.
-        if segment:
-            segment_val = segment.value if hasattr(segment, "value") else segment
-            stmt = stmt.where(
-                Investor.segment == segment_val
             )
 
-        if risk_category:
-            risk_val = risk_category.value if hasattr(risk_category, "value") else risk_category
-            stmt = stmt.where(
-                Investor.risk_category == risk_val
-            )
-
-        stmt = stmt.order_by(
-            Investor.full_name.asc()
-        )
-
-        result = await db.execute(stmt)
-
-        return list(result.scalars().all())
+        return responses
 
     @staticmethod
     async def create_investor(
@@ -365,8 +378,9 @@ class InvestorService:
         """
         Partially update an investor.
 
-        Only fields explicitly supplied in the request
-        are modified.
+        Only fields explicitly supplied in the request are modified.
+        If risk category, model portfolio, or horizon changes, automatically
+        triggers re-analysis for the primary portfolio.
         """
 
         update_dict = data.model_dump(
@@ -378,10 +392,34 @@ class InvestorService:
 
         try:
             await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Integrity error: please check that model_portfolio_id or email is valid and unique.",
+            )
         except Exception:
             await db.rollback()
             raise
 
         await db.refresh(investor)
+
+        # If risk profile, model portfolio or investment horizon changed, re-analyse primary portfolio
+        if any(k in update_dict for k in ("risk_category", "model_portfolio_id", "investment_horizon_years")):
+            try:
+                from app.services.analysis_service import AnalysisService
+                port_stmt = select(Portfolio).where(Portfolio.investor_id == investor.id, Portfolio.is_primary.is_(True))
+                port_res = await db.execute(port_stmt)
+                primary_port = port_res.scalar_one_or_none()
+                if primary_port:
+                    analysis_service = AnalysisService(db)
+                    await analysis_service.run_analysis(
+                        portfolio_id=str(primary_port.id),
+                        advisor_id=str(investor.advisor_id),
+                        trigger_type="investor_profile_update",
+                    )
+            except Exception:
+                # Analysis failure should not roll back the profile update
+                pass
 
         return investor

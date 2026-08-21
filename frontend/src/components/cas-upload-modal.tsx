@@ -118,7 +118,6 @@ export function CasUploadModal({
     setAnalysing(true);
     setError(null);
     try {
-      await api.runBatchAnalysis("my_book");
       if (onSuccess) onSuccess();
       onClose();
     } catch (err: unknown) {

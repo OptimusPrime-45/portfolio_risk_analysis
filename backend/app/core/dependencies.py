@@ -150,7 +150,7 @@ async def require_investor_access(
         Depends(get_db),
     ],
 ) -> Investor:
-    if current_user.role not in {"admin", "advisor"}:
+    if current_user.role not in {"admin", "advisor", "investor"}:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Operation not permitted for this role",
@@ -170,8 +170,16 @@ async def require_investor_access(
             detail="Investor not found",
         )
 
+    # Investor can only access their own linked profile.
+    if current_user.role == "investor":
+        if investor.email != current_user.email:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied: you can only access your own investor profile",
+            )
+
     # Advisor can only access investors in their assigned book.
-    if (
+    elif (
         current_user.role == "advisor"
         and investor.advisor_id != current_user.id
     ):

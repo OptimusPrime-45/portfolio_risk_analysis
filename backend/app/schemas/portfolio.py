@@ -96,3 +96,68 @@ class PortfolioSummaryResponse(BaseModel):
     top_holdings: List[HoldingResponse] = Field(
         default_factory=list
     )
+
+
+# --- Schemas for Editing Portfolio ---
+
+class HoldingInput(BaseModel):
+    id: Optional[uuid.UUID] = None
+    instrument_id: Optional[uuid.UUID] = None
+    name: Optional[str] = None
+    scheme_code: Optional[str] = None
+    isin: Optional[str] = None
+    symbol: Optional[str] = None
+    asset_class: Optional[str] = "equity"
+    sub_category: Optional[str] = None
+    sector: Optional[str] = None
+    units: Decimal = Field(..., gt=0)
+    avg_cost_price: Optional[Decimal] = Field(None, ge=0)
+    current_price: Decimal = Field(..., ge=0)
+    folio_number: Optional[str] = None
+
+
+class HoldingCreateRequest(BaseModel):
+    instrument_id: Optional[uuid.UUID] = None
+    name: Optional[str] = None
+    scheme_code: Optional[str] = None
+    isin: Optional[str] = None
+    symbol: Optional[str] = None
+    asset_class: str = Field("equity")
+    sub_category: Optional[str] = None
+    sector: Optional[str] = None
+    units: Decimal = Field(..., gt=0)
+    avg_cost_price: Optional[Decimal] = Field(None, ge=0)
+    current_price: Decimal = Field(..., ge=0)
+    folio_number: Optional[str] = None
+
+
+class HoldingUpdateRequest(BaseModel):
+    units: Optional[Decimal] = Field(None, gt=0)
+    avg_cost_price: Optional[Decimal] = Field(None, ge=0)
+    current_price: Optional[Decimal] = Field(None, ge=0)
+    asset_class_override: Optional[str] = None
+    sector_override: Optional[str] = None
+    folio_number: Optional[str] = None
+
+
+class CashBalanceUpdateRequest(BaseModel):
+    cash_balance: Decimal = Field(..., ge=0)
+
+
+class PortfolioBatchUpdateRequest(BaseModel):
+    holdings: List[HoldingInput]
+    cash_balance: Optional[Decimal] = Field(None, ge=0)
+
+
+class PortfolioEditResponse(BaseModel):
+    message: str
+    portfolio_id: uuid.UUID
+    snapshot_id: uuid.UUID
+    analysis_run_id: Optional[uuid.UUID] = None
+    total_invested_value: Decimal
+    total_current_value: Decimal
+    total_unrealised_gain: Decimal
+    cash_balance: Decimal
+    holdings_count: int
+    health_score: Optional[Decimal] = None
+    summary: Optional[PortfolioSummaryResponse] = None

@@ -26,14 +26,20 @@ import type {
   AuditLogEntry,
   BatchRun,
   Goal,
+  HoldingCreatePayload,
+  HoldingUpdatePayload,
   IngestionJobResponse,
   IngestionUploadResponse,
   Insight,
+  InstrumentItem,
+  InstrumentSearchResponse,
   Investor,
   InvestorDashboardResponse,
   LoginResponse,
   ModelPortfolio,
   ModelPortfolioUpdate,
+  PortfolioBatchUpdatePayload,
+  PortfolioEditResponse,
   PreviewImpactRequest,
   PreviewImpactResponse,
   ScoringConfigResponse,
@@ -410,4 +416,91 @@ export const api = {
     const qs = q.toString() ? `?${q.toString()}` : "";
     return request<{ items: AuditLogEntry[]; total: number }>(`/admin/audit-logs${qs}`);
   },
+
+  // ---------------- Instruments ----------------
+  instruments(params?: {
+    search?: string;
+    asset_class?: string;
+    sector?: string;
+    limit?: number;
+    skip?: number;
+  }): Promise<InstrumentSearchResponse> {
+    const q = new URLSearchParams();
+    if (params?.search) q.append("search", params.search);
+    if (params?.asset_class) q.append("asset_class", params.asset_class);
+    if (params?.sector) q.append("sector", params.sector);
+    if (params?.limit) q.append("limit", String(params.limit));
+    if (params?.skip) q.append("skip", String(params.skip));
+    const qs = q.toString() ? `?${q.toString()}` : "";
+    return request<InstrumentSearchResponse>(`/instruments${qs}`);
+  },
+
+  createCustomInstrument(payload: {
+    name: string;
+    isin?: string;
+    scheme_code?: string;
+    symbol?: string;
+    instrument_type?: string;
+    asset_class?: string;
+    sub_category?: string;
+    sector?: string;
+    amc_or_issuer?: string;
+  }): Promise<InstrumentItem> {
+    return request<InstrumentItem>("/instruments", {
+      method: "POST",
+      body: payload,
+    });
+  },
+
+  // ---------------- Portfolio Holdings & Cash Editing ----------------
+  updatePortfolioHoldings(
+    portfolioId: string,
+    payload: PortfolioBatchUpdatePayload,
+  ): Promise<PortfolioEditResponse> {
+    return request<PortfolioEditResponse>(`/portfolios/${portfolioId}/holdings`, {
+      method: "PUT",
+      body: payload,
+    });
+  },
+
+  addHolding(
+    portfolioId: string,
+    payload: HoldingCreatePayload,
+  ): Promise<PortfolioEditResponse> {
+    return request<PortfolioEditResponse>(`/portfolios/${portfolioId}/holdings`, {
+      method: "POST",
+      body: payload,
+    });
+  },
+
+  updateSingleHolding(
+    portfolioId: string,
+    holdingId: string,
+    payload: HoldingUpdatePayload,
+  ): Promise<PortfolioEditResponse> {
+    return request<PortfolioEditResponse>(`/portfolios/${portfolioId}/holdings/${holdingId}`, {
+      method: "PATCH",
+      body: payload,
+    });
+  },
+
+  deleteHolding(
+    portfolioId: string,
+    holdingId: string,
+  ): Promise<PortfolioEditResponse> {
+    return request<PortfolioEditResponse>(`/portfolios/${portfolioId}/holdings/${holdingId}`, {
+      method: "DELETE",
+    });
+  },
+
+  updateCashBalance(
+    portfolioId: string,
+    cashBalance: number,
+  ): Promise<PortfolioEditResponse> {
+    return request<PortfolioEditResponse>(`/portfolios/${portfolioId}/cash`, {
+      method: "PATCH",
+      body: { cash_balance: cashBalance },
+    });
+  },
 };
+

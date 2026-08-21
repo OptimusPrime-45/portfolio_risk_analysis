@@ -72,13 +72,13 @@ class InvestorBase(BaseModel):
         max_length=30,
     )
 
-    age_band: AgeBand
+    age_band: str
 
-    risk_category: RiskCategory
+    risk_category: str
 
-    investment_objective: Optional[InvestmentObjective] = None
+    investment_objective: Optional[str] = None
 
-    segment: Segment
+    segment: str
 
     model_portfolio_id: Optional[uuid.UUID] = None
 
@@ -87,7 +87,7 @@ class InvestorBase(BaseModel):
         ge=0,
     )
 
-    kyc_status: Optional[KYCStatus] = None
+    kyc_status: Optional[str] = None
 
 
 class InvestorCreate(InvestorBase):
@@ -108,13 +108,13 @@ class InvestorUpdate(BaseModel):
         max_length=30,
     )
 
-    age_band: Optional[AgeBand] = None
+    age_band: Optional[str] = None
 
-    risk_category: Optional[RiskCategory] = None
+    risk_category: Optional[str] = None
 
-    investment_objective: Optional[InvestmentObjective] = None
+    investment_objective: Optional[str] = None
 
-    segment: Optional[Segment] = None
+    segment: Optional[str] = None
 
     model_portfolio_id: Optional[uuid.UUID] = None
 
@@ -123,7 +123,7 @@ class InvestorUpdate(BaseModel):
         ge=0,
     )
 
-    kyc_status: Optional[KYCStatus] = None
+    kyc_status: Optional[str] = None
 
     is_active: Optional[bool] = None
 
@@ -138,9 +138,14 @@ class InvestorResponse(InvestorBase):
     updated_at: datetime
 
 
-class InvestorDetailResponse(InvestorResponse):
+class InvestorListItemResponse(InvestorResponse):
     primary_portfolio_id: Optional[uuid.UUID] = None
     total_aum: Decimal = Decimal("0.00")
     health_score: Optional[Decimal] = None
     open_insights_count: int = 0
     last_analysed_at: Optional[datetime] = None
+    advisor_name: Optional[str] = None
+
+
+class InvestorDetailResponse(InvestorListItemResponse):
+    pass
